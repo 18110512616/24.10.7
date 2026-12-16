@@ -38,7 +38,13 @@ DISTRO=openwrt TGT=x86/64 PROFILE=generic ROOTFS=1024 ./scripts/build-local.sh
 
 ## 加包 / 改配置
 
-**依赖来源（只认本仓）**：`thirdparty.txt` 里所有 `github.com` 直链都指向**本仓 release** —— `deps-lucky-xiaojv-3.8.1`（lucky 二进制 + luci-app-lucky 3.0.0-31 + 中文包）、`deps-daed-router-0.6.97`（daed-router 与面板，原在 NaiLink 仓，已转存）。Lucky 的 helper 脚本（`lucky-call`、`lucky-watchdog`、`luckyuci`）更直接放在 `pkg/lucky/data/` 与 `files/etc/config/lucky`，连 release 都不查。上游发新版本时，只改本仓 release 的资产与 `thirdparty.txt` 的 tag/文件名，不去挂别的仓库。官方源的包（`downloads.immortalwrt.org`）保持普通 URL。
+**依赖来源（只认本仓）**：`thirdparty.txt` 里所有直链都指向**本仓 release**，构建过程不访问任何外部站点 ——
+`deps-lucky-xiaojv-3.8.1`（lucky 二进制 + `luci-app-lucky` 3.0.0-31 + 中文包）、
+`deps-daed-router-0.6.97`（daed-router 与面板，原在 NaiLink 仓，已转存）、
+`deps-immortalwrt-24.10.7`（smartdns 本体与面板、smartdns/package-manager 中文包、argon 主题，原在官方源，已转存）。
+Lucky 的 helper 脚本（`lucky-call`、`lucky-watchdog`、`luckyuci`）更直接放在 `pkg/lucky/data/` 与 `files/etc/config/lucky`，连 release 都不查。
+本仓是私有库，`github.com/.../releases/download/...` 的 web 路径恒 404，CI 的 `dl_asset()` 会自动解析 tag → 走 API `releases/assets/<id>` + `Accept: application/octet-stream` 取文件；新增条目只要保证 URL 里的文件名与该资产名逐字一致即可。
+注意 GitHub 上传资产时会把名字里的 `~` 规范成 `.`，带 `~` 版本号的包（如两个中文语言包）要按资产实际名写。
 
 **加包**：官方源里的写进 `packages.txt`；第三方包先在 `thirdparty.txt` 登记，再在 `packages.txt` 里照常写包名。注意几件事：
 

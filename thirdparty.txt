@@ -24,19 +24,21 @@ lucky                              https://github.com/18110512616/24.10.7/releas
 luci-app-lucky                     https://github.com/18110512616/24.10.7/releases/download/deps-lucky-xiaojv-3.8.1/luci-app-lucky_3.0.0-31_all.ipk  ipk-files
 luci-i18n-lucky-zh-cn              https://github.com/18110512616/24.10.7/releases/download/deps-lucky-xiaojv-3.8.1/luci-i18n-lucky-zh-cn_3.0.0-31_all.ipk  ipk-files
 
-# ---- SmartDNS（本体 + 面板，取自 immortalwrt 24.10.7 官方源，同样走铺文件）----
-smartdns                           https://downloads.immortalwrt.org/releases/24.10.7/packages/x86_64/packages/smartdns_48.4-r1_x86_64.ipk  ipk-files
-luci-app-smartdns                  https://downloads.immortalwrt.org/releases/24.10.7/packages/x86_64/luci/luci-app-smartdns_1.2025.47.2-r1_all.ipk  ipk-files
+# ---- SmartDNS（本体 + 面板 + 中文包，已从 immortalwrt 官方源转存到本仓 release deps-immortalwrt-24.10.7）----
+# 铺文件机制不变（ipk-to-overlay.py 解包进覆盖层），只是下载地址指向本仓，构建不访问外网。
+smartdns                           https://github.com/18110512616/24.10.7/releases/download/deps-immortalwrt-24.10.7/smartdns_48.4-r1_x86_64.ipk  ipk-files
+luci-app-smartdns                  https://github.com/18110512616/24.10.7/releases/download/deps-immortalwrt-24.10.7/luci-app-smartdns_1.2025.47.2-r1_all.ipk  ipk-files
 
 # ---- LuCI 剩余的中文语言包（面板本体都在官方源，缺了 lmo 就整片英文）----
 # smartdns 面板缺这个就显示 "SmartDNS Server / Upstream Servers" 全英文；
 # package-manager 缺这个，系统菜单里的「软件包」会一直显示 "Software"。
-luci-i18n-smartdns-zh-cn           https://downloads.immortalwrt.org/releases/24.10.7/packages/x86_64/luci/luci-i18n-smartdns-zh-cn_26.293.13044~7f9ad99_all.ipk  ipk-files
-luci-i18n-package-manager-zh-cn    https://downloads.immortalwrt.org/releases/24.10.7/packages/x86_64/luci/luci-i18n-package-manager-zh-cn_26.283.50386~24db9bf_all.ipk  ipk-files
+# 注意：GitHub 上传时会把资产名里的 ~ 规范成 .，下面两条按资产实际名写
+luci-i18n-smartdns-zh-cn           https://github.com/18110512616/24.10.7/releases/download/deps-immortalwrt-24.10.7/luci-i18n-smartdns-zh-cn_26.293.13044.7f9ad99_all.ipk  ipk-files
+luci-i18n-package-manager-zh-cn    https://github.com/18110512616/24.10.7/releases/download/deps-immortalwrt-24.10.7/luci-i18n-package-manager-zh-cn_26.283.50386.24db9bf_all.ipk  ipk-files
 
 # ---- LuCI 主题 Argon（只装主题本体，不装 luci-app-argon-config）----
 # 包内自带 /etc/uci-defaults/30_luci-theme-argon，首启会把默认主题设成 argon，无需另写脚本
-luci-theme-argon                   https://downloads.immortalwrt.org/releases/24.10.7/packages/x86_64/luci/luci-theme-argon_2.4.3-r20250722_all.ipk  ipk-files
+luci-theme-argon                   https://github.com/18110512616/24.10.7/releases/download/deps-immortalwrt-24.10.7/luci-theme-argon_2.4.3-r20250722_all.ipk  ipk-files
 
 # ---- NaiLink（自用 fork，daed-router；它要的 kmod 与 geo 数据仍在 packages.txt 走 opkg）----
 # 两个 ipk 已从 NaiLink 的 openwrt-v0.6.97 转存到本仓 release deps-daed-router-0.6.97，
