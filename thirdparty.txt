@@ -1,0 +1,16 @@
+# 第三方包清单：包名 + 直链，一行一个
+#
+# 这些包不在官方源里，CI 会下载 → 统一成 opkg 认的格式（有的第三方 ipk 是 gzip-tar）→
+# 塞进 ImageBuilder 的本地包目录 packages/ 并重建索引，然后就能像官方包一样写进 packages.txt。
+#
+# 字段：包名  下载地址
+# 换版本：改 URL 里的 tag 与文件名即可；架构后缀随目标平台变（这里是 x86_64）。
+#
+# ---- Lucky（gdy666）----
+lucky                              https://github.com/gdy666/luci-app-lucky/releases/download/v2.19.5/lucky_2.19.5_Openwrt_x86_64.ipk
+luci-app-lucky                     https://github.com/gdy666/luci-app-lucky/releases/download/v2.19.5/luci-app-lucky_2.2.2-r1_all.ipk
+luci-i18n-lucky-zh-cn              https://github.com/gdy666/luci-app-lucky/releases/download/v2.19.5/luci-i18n-lucky-zh-cn_25.051.13443.e78d498_all.ipk
+
+# ---- NaiLink（自用 fork，daed-router）----
+daed-router                        https://github.com/18110512616/NaiLink/releases/download/openwrt-v0.6.97/daed-router-0.6.97-x86_64.ipk
+luci-app-daed-router               https://github.com/18110512616/NaiLink/releases/download/openwrt-v0.6.97/luci-app-daed-router-0.6.97.ipk

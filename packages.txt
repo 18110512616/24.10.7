@@ -2,13 +2,28 @@
 #
 # 一行一个包名，`#` 后面是注释，空行忽略。
 # 前缀 `-` 表示从默认包里剔除，例如 `-dnsmasq dnsmasq-full` 是换成 full 版。
-# 记不住包名就先留空出一次包，镜像里会带 manifest，能查实际装了哪些。
 #
+# 这里只能写「官方源里有」的包；第三方包（Lucky / NaiLink）先登记在 thirdparty.txt，
+# CI 会把它们下载后并进本地仓库，然后照样写在这个文件里。
+
 # ---- LuCI 基础与中文 ----
 luci-ssl
 luci-i18n-base-zh-cn
 luci-i18n-firewall-zh-cn
 luci-app-firewall
+
+# ---- SmartDNS（本体 + 面板，官方源里有：smartdns 48.4-r1 / luci-app-smartdns 1.2025.47.2）----
+smartdns
+luci-app-smartdns
+
+# ---- Lucky（第三方，见 thirdparty.txt）----
+lucky
+luci-app-lucky
+luci-i18n-lucky-zh-cn
+
+# ---- NaiLink / daed-router（第三方，取自自用 fork；自带 v2ray-geoip/geosite 与 kmod 依赖）----
+daed-router
+luci-app-daed-router
 
 # ---- 常用排障工具 ----
 curl

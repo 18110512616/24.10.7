@@ -20,8 +20,8 @@ on:
         description: 'PROFILE（x86/64 用 generic；其他目标先看日志里的 make info）'
         default: 'generic'
       rootfs_partsize:
-        description: 'rootfs 分区大小（MB），留空用官方默认'
-        default: ''
+        description: 'rootfs 分区大小（MB），官方默认只有 300，装了 daed/lucky 建议 1024'
+        default: '1024'
       extra_name:
         description: '镜像文件名后缀，如 -n100'
         default: ''
@@ -76,7 +76,7 @@ jobs:
           fi
           # 校验完整性：官方 sha256sums 里必须能找到这个文件
           curl -fsSL --retry 3 -o /tmp/sha256sums "$BASE/sha256sums"
-          EXPECT=$(grep -E "  ${FILE}\$| ${FILE}\$" /tmp/sha256sums | awk '{print $1}' | head -1)
+          EXPECT=$(awk -v f="$FILE" '$2==f || $2=="*"f {print $1; exit}' /tmp/sha256sums)
           [ -n "$EXPECT" ] || { echo "❌ sha256sums 里找不到 $FILE"; exit 1; }
           ACTUAL=$(sha256sum "$HOME/ib-cache/$FILE" | awk '{print $1}')
           [ "$EXPECT" = "$ACTUAL" ] || { echo "❌ sha256 校验失败"; exit 1; }
@@ -91,6 +91,31 @@ jobs:
           mkdir -p "$HOME/ib"
           tar --zstd -xf "$HOME/ib-cache/$FILE" -C "$HOME/ib"
           ls "$HOME/ib"
+
+      - name: 并入第三方包
+        env:
+          DL_TOKEN: ${{ secrets.THIRD_PARTY_TOKEN }}
+        run: |
+          set -euo pipefail
+          IB=$(find "$HOME/ib" -maxdepth 1 -type d -name '*imagebuilder*' | head -1)
+          mkdir -p "$IB/packages"
+          while read -r name url; do
+            [ -n "${url:-}" ] || continue
+            file="$IB/packages/$(basename "$url")"
+            echo "下载 $name <- $url"
+            if [ -n "${DL_TOKEN:-}" ]; then
+              curl -fL --retry 3 -H "Authorization: Bearer $DL_TOKEN" -o "$file" "$url"
+            else
+              curl -fL --retry 3 -o "$file" "$url"
+            fi
+          done < <(sed -e 's/#.*//' thirdparty.txt | awk 'NF>=2')
+          # 统一成 opkg 认的格式，再重建本地仓库索引（ImageBuilder 的 repositories.conf 里已有 file:packages）
+          if compgen -G "$IB/packages/*.ipk" > /dev/null; then
+            python3 scripts/ipk-normalize.py "$IB"/packages/*.ipk
+            python3 scripts/ipk-normalize.py --index "$IB/packages"
+          else
+            echo "第三方清单为空，跳过"
+          fi
 
       - name: 列出可用 PROFILE
         run: |
