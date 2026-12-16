@@ -64,25 +64,40 @@ jobs:
           key: ib-${{ env.DISTRO }}-${{ env.VER }}-${{ env.TGT }}-Linux-x86_64
 
       - name: 下载并解包 ImageBuilder
+        env:
+          DL_TOKEN: ${{ secrets.THIRD_PARTY_TOKEN || github.token }}
+          # 本仓镜像里这一份的 sha256（换版本时要一起换）
+          IB_SHA256: '1985596f3ef5844adab9ea13f0adfea6755ebf9ae42e1e4bb30c426c62291151'
         run: |
           set -euo pipefail
+          source scripts/dl-asset.sh
           SUFFIX=$(printf '%s' "$TGT" | tr '/' '-')
           FILE="${DISTRO}-imagebuilder-${VER}-${SUFFIX}.Linux-x86_64.tar.zst"
           BASE="https://downloads.${DISTRO}.org/releases/${VER}/targets/${TGT}"
+          MIRROR="https://github.com/18110512616/24.10.7/releases/download/deps-imagebuilder-${VER}/${FILE}"
           mkdir -p ~/ib-cache
           if [ ! -f "$HOME/ib-cache/$FILE" ]; then
-            echo "下载 $BASE/$FILE"
-            curl -fL --retry 3 -o "$HOME/ib-cache/$FILE" "$BASE/$FILE"
+            # 优先从本仓镜像取，失败或校验不符再回退官方源
+            if dl_asset "$MIRROR" "$HOME/ib-cache/$FILE" 2>/dev/null; then
+              echo "已从本仓镜像取到 $FILE"
+            else
+              echo "本仓镜像不可用，回退官方源 $BASE/$FILE"
+              curl -fL --retry 3 -o "$HOME/ib-cache/$FILE" "$BASE/$FILE"
+            fi
           else
             echo "命中缓存 $FILE"
           fi
-          # 校验完整性：官方 sha256sums 里必须能找到这个文件
-          curl -fsSL --retry 3 -o /tmp/sha256sums "$BASE/sha256sums"
-          EXPECT=$(awk -v f="$FILE" '$2==f || $2=="*"f {print $1; exit}' /tmp/sha256sums)
-          [ -n "$EXPECT" ] || { echo "❌ sha256sums 里找不到 $FILE"; exit 1; }
           ACTUAL=$(sha256sum "$HOME/ib-cache/$FILE" | awk '{print $1}')
-          [ "$EXPECT" = "$ACTUAL" ] || { echo "❌ sha256 校验失败"; exit 1; }
-          echo "✅ sha256 校验通过"
+          if [ "$ACTUAL" = "$IB_SHA256" ]; then
+            echo "✅ sha256 与本仓镜像记录一致"
+          else
+            echo "镜像里的文件与记录不符，回退官方 sha256sums 核验"
+            curl -fsSL --retry 3 -o /tmp/sha256sums "$BASE/sha256sums"
+            EXPECT=$(awk -v f="$FILE" '$2==f || $2=="*"f {print $1; exit}' /tmp/sha256sums)
+            [ -n "$EXPECT" ] || { echo "❌ sha256sums 里找不到 $FILE"; exit 1; }
+            [ "$EXPECT" = "$ACTUAL" ] || { echo "❌ sha256 校验失败"; exit 1; }
+            echo "✅ 官方 sha256sums 校验通过"
+          fi
 
       - name: 解包
         run: |
@@ -94,6 +109,27 @@ jobs:
           tar --zstd -xf "$HOME/ib-cache/$FILE" -C "$HOME/ib"
           ls "$HOME/ib"
 
+      - name: 解包本地 feed（离线构建）
+        env:
+          DL_TOKEN: ${{ secrets.THIRD_PARTY_TOKEN || github.token }}
+        run: |
+          set -euo pipefail
+          source scripts/dl-asset.sh
+          FEED_FILE="feed-$(printf '%s' "$TGT" | tr '/' '-')-${VER}.tar"
+          FEED_URL="https://github.com/18110512616/24.10.7/releases/download/deps-feed-$(printf '%s' "$TGT" | tr '/' '-')-${VER}/${FEED_FILE}"
+          rm -rf "$HOME/feed" && mkdir -p "$HOME/feed"
+          echo "取本地 feed 镜像 $FEED_FILE"
+          dl_asset "$FEED_URL" "/tmp/$FEED_FILE"
+          tar -xf "/tmp/$FEED_FILE" -C "$HOME/feed"
+          # core（target 专用包）与 kmods 是镜像全量；其余 feed 只放实际装过的闭包，索引仍完整
+          for d in core kmods base luci packages routing telephony; do
+            if [ -f "$HOME/feed/$d/Packages" ]; then
+              printf '  %-10s %8s  %s 个 ipk\n' "$d" "$(du -sh "$HOME/feed/$d" | cut -f1)" "$(ls "$HOME/feed/$d"/*.ipk 2>/dev/null | wc -l)"
+            else
+              echo "❌ feed 缺目录 $d"; exit 1
+            fi
+          done
+
       - name: 准备第三方覆盖层
         env:
           DL_TOKEN: ${{ secrets.THIRD_PARTY_TOKEN || github.token }}
@@ -102,31 +138,9 @@ jobs:
           OV="$GITHUB_WORKSPACE/overlay"
           rm -rf "$OV" /tmp/tp && mkdir -p "$OV" /tmp/tp
 
-          # 下载单个第三方资产。
-          # 仓库转私有后，github.com 的 /releases/download/<tag>/<file> 这条 web 路径
-          # 对任何人都恒返回 404（Bearer、Basic 认证都试过），只能改走 API 的
-          # release assets 端点，并且必须带 Accept: application/octet-stream 才拿得到文件。
-          # 公开库（如 NaiLink）本身匿名可下，带 token 走同一条路径也没问题。
-          dl_asset() {
-            _url="$1"; _out="$2"
-            case "$_url" in
-              https://github.com/*/releases/download/*)
-                _repo=$(printf '%s' "$_url" | sed -E 's|https://github.com/([^/]+/[^/]+)/releases/download/.*|\1|')
-                _tag=$(printf '%s' "$_url" | sed -E 's|.*/releases/download/([^/]+)/.*|\1|')
-                _name=$(basename "$_url")
-                _aid=$(curl -fsSL -H "Authorization: Bearer $DL_TOKEN" \
-                         "https://api.github.com/repos/$_repo/releases/tags/$_tag" \
-                       | python3 -c 'import sys,json;d=json.load(sys.stdin);print(next(a["id"] for a in d["assets"] if a["name"]==sys.argv[1]))' "$_name")
-                echo "  -> API asset ${_repo} tag=${_tag} id=${_aid}"
-                curl -fL --retry 3 -H "Authorization: Bearer $DL_TOKEN" \
-                     -H "Accept: application/octet-stream" -o "$_out" \
-                     "https://api.github.com/repos/$_repo/releases/assets/$_aid"
-                ;;
-              *)
-                curl -fL --retry 3 --retry-delay 2 -o "$_out" "$_url"
-                ;;
-            esac
-          }
+          # 下载单个第三方资产：沿用 scripts/dl-asset.sh 的实现
+          # （私有库 web 路径恒 404，必须走 API assets + application/octet-stream）
+          source scripts/dl-asset.sh
 
           while read -r name url kind; do
             [ -n "${url:-}" ] || continue
@@ -189,10 +203,22 @@ jobs:
           print("已改成分批安装（每批 8 个）+ 去掉 --verify-program")
           PYPATCH
           cd "$IB"
-          # 第三方包不再走本地 opkg 仓库，把那条 file:packages 源摘掉，免得 opkg update 报错
-          # 本地仓库不用了；官方 feed 的 Packages.sig 在没有对应公钥时会被判校验失败，
-          # 一失败整个索引就被当作不可用（表现是 Unknown package 'libc'），所以一并关掉校验
-          sed -i '/file:packages/d; /^option check_signature/d' repositories.conf
+          # opkg 源全部改指上一步解包出来的本地 feed 镜像，构建过程不访问 downloads.immortalwrt.org
+          # 两个坑（本地实测踩过）：
+          # ① 路径要写 file:<绝对路径>（单个斜杠）。写成 file:///abs 会被 opkg 解析成 ///abs，
+          #    opkg update 拷贝索引时报 "copy_file: ///abs/... No such file or directory"，
+          #    随后依赖解析全崩（cannot find dependency cgi-io for luci-base 之类）；
+          # ② 每个 feed 目录必须同时有 Packages 与 Packages.gz——opkg 更新 file: 源时只认 .gz。
+          printf '%s\n' \
+            "src/gz immortalwrt_core file:$HOME/feed/core" \
+            "src/gz immortalwrt_base file:$HOME/feed/base" \
+            "src/gz immortalwrt_kmods file:$HOME/feed/kmods" \
+            "src/gz immortalwrt_luci file:$HOME/feed/luci" \
+            "src/gz immortalwrt_packages file:$HOME/feed/packages" \
+            "src/gz immortalwrt_routing file:$HOME/feed/routing" \
+            "src/gz immortalwrt_telephony file:$HOME/feed/telephony" \
+            > repositories.conf
+          cat repositories.conf
           # 覆盖层 = 第三方解包出来的文件 + 仓库自带的 files/（后者优先，能覆盖默认配置）
           WR="$GITHUB_WORKSPACE/wr-files"
           rm -rf "$WR" && mkdir -p "$WR"

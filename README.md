@@ -10,7 +10,8 @@
 | `thirdparty.txt` | 第三方包登记表（包名 + 直链 + 可选处理方式），CI 下载后并进本地包仓库 |
 | `pkg/<包名>/` | 现场打包用的元数据：`control` 与 `data/`，供只提供裸二进制/压缩包的第三方项目打成 ipk |
 | `files/` | 覆盖层，原样铺进镜像根目录（首启脚本、配置、主题资源都放这里） |
-| `.github/workflows/imagebuilder.yml` | CI：下载 ImageBuilder → 校验 sha256 → 构建 → 传 artifact / 打 tag 发 Release |
+| `.github/workflows/imagebuilder.yml` | CI：取本仓镜像的 ImageBuilder 与本地 feed → 校验 → 离线拼包 → 发固定 Release |
+| `scripts/dl-asset.sh` | 私有库资产下载函数（web 路径恒 404，走 API + octet-stream），workflow 里 `source` 后用 |
 | `scripts/build-local.sh` | 同一个流程的本地版，先在本机验包清单 |
 | `scripts/ipk-normalize.py` | gzip-tar 形式的 ipk 转标准 ar；`--index` 生成 Packages 索引；`--pack` 把 `pkg/` 打成 ipk |
 
@@ -25,7 +26,7 @@ Actions → **ImageBuilder 出包** → Run workflow，四个参数：
 - `rootfs_partsize`：留空用官方默认；包多到放不下再填 `1024` 这类值
 - `extra_name`：给镜像文件名加后缀，比如 `-n100`
 
-产物在 workflow 的 artifact 里，包含 `*.img.gz`、`*.manifest`、`sha256sums`。打 `v*` tag 会额外发一个 Release。
+产物直接发到固定 Release `firmware-24.10.7-x86-64-full`（每次构建覆盖同名资产）：`*.img.gz`、`*.iso`、`*.manifest`、`sha256sums`。不再传 artifact（账号级 artifact 配额会被别的仓吃掉）。
 
 ## 在本地出包
 
@@ -45,6 +46,20 @@ DISTRO=openwrt TGT=x86/64 PROFILE=generic ROOTFS=1024 ./scripts/build-local.sh
 Lucky 的 helper 脚本（`lucky-call`、`lucky-watchdog`、`luckyuci`）更直接放在 `pkg/lucky/data/` 与 `files/etc/config/lucky`，连 release 都不查。
 本仓是私有库，`github.com/.../releases/download/...` 的 web 路径恒 404，CI 的 `dl_asset()` 会自动解析 tag → 走 API `releases/assets/<id>` + `Accept: application/octet-stream` 取文件；新增条目只要保证 URL 里的文件名与该资产名逐字一致即可。
 注意 GitHub 上传资产时会把名字里的 `~` 规范成 `.`，带 `~` 版本号的包（如两个中文语言包）要按资产实际名写。
+
+**离线构建（feed 与 ImageBuilder 也在本仓）**：构建阶段不再访问 `downloads.immortalwrt.org`。
+
+| 资产 | release | 内容 |
+|---|---|---|
+| `feed-x86_64-24.10.7.tar` | `deps-feed-x86_64-24.10.7` | 解包出 `core/`（target 专用包，全量 101）、`kmods/`（全量 1142）、`base/luci/packages/routing/telephony`（按最近一次成功构建的 manifest 闭包，索引仍完整） |
+| `immortalwrt-imagebuilder-24.10.7-x86-64.Linux-x86_64.tar.zst` | `deps-imagebuilder-24.10.7` | ImageBuilder 本体，sha256 写死在 workflow 里 |
+
+两个坑（本地实测踩过，已写进 workflow 注释）：
+
+- 源地址必须写 `file:<绝对路径>`（**单个斜杠**）。写成 `file:///abs` 会被 opkg 解析成 `///abs`，`opkg update` 拷索引时报 `copy_file: ///abs/... No such file or directory`，之后依赖解析全崩（表现是 `cannot find dependency cgi-io for luci-base`）。
+- 每个 feed 目录必须同时有 `Packages` 与 `Packages.gz`，**opkg 更新 file: 源时只认 `.gz`**。
+
+换版本时（比如 24.10.8）要重做三件事：重抓该版本的 feed 打包上传、把新的 ImageBuilder 传上去并改 workflow 里的 `IB_SHA256`、更新 `thirdparty.txt` 里各包版本。裁 feed 的方法：先跑一次联网构建拿到 `*.manifest`，按 manifest 里的包名去各 feed 的 `Packages` 索引匹配，只下这些 ipk；`targets/*/packages` 与 `kmods` 因为量小（约 84 MB）直接全量搬，省得漏 kmod。
 
 **加包**：官方源里的写进 `packages.txt`；第三方包先在 `thirdparty.txt` 登记，再在 `packages.txt` 里照常写包名。注意几件事：
 
