@@ -39,5 +39,7 @@ luci-i18n-package-manager-zh-cn    https://downloads.immortalwrt.org/releases/24
 luci-theme-argon                   https://downloads.immortalwrt.org/releases/24.10.7/packages/x86_64/luci/luci-theme-argon_2.4.3-r20250722_all.ipk  ipk-files
 
 # ---- NaiLink（自用 fork，daed-router；它要的 kmod 与 geo 数据仍在 packages.txt 走 opkg）----
-daed-router                        https://github.com/18110512616/NaiLink/releases/download/openwrt-v0.6.97/daed-router-0.6.97-x86_64.ipk  ipk-files
-luci-app-daed-router               https://github.com/18110512616/NaiLink/releases/download/openwrt-v0.6.97/luci-app-daed-router-0.6.97.ipk  ipk-files
+# 两个 ipk 已从 NaiLink 的 openwrt-v0.6.97 转存到本仓 release deps-daed-router-0.6.97，
+# 构建只依赖本仓；NaiLink 发新版时，改这里的 tag 与文件名即可
+daed-router                        https://github.com/18110512616/24.10.7/releases/download/deps-daed-router-0.6.97/daed-router-0.6.97-x86_64.ipk  ipk-files
+luci-app-daed-router               https://github.com/18110512616/24.10.7/releases/download/deps-daed-router-0.6.97/luci-app-daed-router-0.6.97.ipk  ipk-files

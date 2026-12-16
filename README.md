@@ -38,6 +38,8 @@ DISTRO=openwrt TGT=x86/64 PROFILE=generic ROOTFS=1024 ./scripts/build-local.sh
 
 ## 加包 / 改配置
 
+**依赖来源（只认本仓）**：`thirdparty.txt` 里所有 `github.com` 直链都指向**本仓 release** —— `deps-lucky-xiaojv-3.8.1`（lucky 二进制 + luci-app-lucky 3.0.0-31 + 中文包）、`deps-daed-router-0.6.97`（daed-router 与面板，原在 NaiLink 仓，已转存）。Lucky 的 helper 脚本（`lucky-call`、`lucky-watchdog`、`luckyuci`）更直接放在 `pkg/lucky/data/` 与 `files/etc/config/lucky`，连 release 都不查。上游发新版本时，只改本仓 release 的资产与 `thirdparty.txt` 的 tag/文件名，不去挂别的仓库。官方源的包（`downloads.immortalwrt.org`）保持普通 URL。
+
 **加包**：官方源里的写进 `packages.txt`；第三方包先在 `thirdparty.txt` 登记，再在 `packages.txt` 里照常写包名。注意几件事：
 
 - `-dnsmasq dnsmasq-full` 这种成对写法要一起进，先剔后装；
