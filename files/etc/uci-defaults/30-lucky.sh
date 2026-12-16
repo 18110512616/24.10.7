@@ -17,7 +17,14 @@ fi
 # 配置目录缺失时 init 自己会 mkdir，这里先兜一层，避免首启时目录竞态
 mkdir -p /etc/config/lucky.daji
 
-/etc/init.d/lucky enable 2>/dev/null
+# rc.d 链接：CI 铺 lucky 二进制时已经建好 /etc/rc.d/S96lucky，这里只在它缺失时补一条，
+# 否则 enable 会再生成 S99lucky，同一次开机 96 与 99 各拉一次（procd 会收敛成一个进程，
+# 但多一次 stop/start 没必要，也会让首启日志里出现两次启动记录）
+if [ -e /etc/rc.d/S96lucky ] || [ -e /etc/rc.d/S99lucky ]; then
+	echo "lucky: 已有开机链接，跳过 enable" >> "$LOGFILE"
+else
+	/etc/init.d/lucky enable 2>/dev/null && echo "lucky: enable 补建开机链接" >> "$LOGFILE"
+fi
 /etc/init.d/lucky restart 2>/dev/null || /etc/init.d/lucky start 2>/dev/null
 
 echo "lucky: enabled + started, conf dir=/etc/config/lucky.daji" >> "$LOGFILE"
