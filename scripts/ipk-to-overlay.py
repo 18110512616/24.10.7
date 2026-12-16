@@ -60,7 +60,7 @@ def _extract_data(payload, dest):
 
 
 def _sync_rc_d(dest):
-    """按 init 脚本里的 START/STOP 建 /etc/rc.d 链接，等价于 opkg 的 postinst 做的事。"""
+    """按 init 脚本里的 START 建 /etc/rc.d 的 S 链接（K 链接由 rc.common 运行时处理，不在这里建）。"""
     init_dir = os.path.join(dest, "etc/init.d")
     if not os.path.isdir(init_dir):
         return []
@@ -74,15 +74,9 @@ def _sync_rc_d(dest):
         with open(path, "rb") as fh:
             text = fh.read().decode("utf-8", "replace")
         start = re.search(r"^START\s*=\s*(\d+)", text, re.M)
-        stop = re.search(r"^STOP\s*=\s*(\d+)", text, re.M)
         target = os.path.join("..", "init.d", name)
         if start:
             link = os.path.join(rc_dir, "S%02d%s" % (int(start.group(1)), name))
-            if not os.path.lexists(link):
-                os.symlink(target, link)
-                made.append(os.path.basename(link))
-        if stop and int(stop.group(1)) != 0:
-            link = os.path.join(rc_dir, "K%02d%s" % (int(stop.group(1)), name))
             if not os.path.lexists(link):
                 os.symlink(target, link)
                 made.append(os.path.basename(link))

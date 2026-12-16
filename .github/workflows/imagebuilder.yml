@@ -166,7 +166,9 @@ jobs:
           PYPATCH
           cd "$IB"
           # 第三方包不再走本地 opkg 仓库，把那条 file:packages 源摘掉，免得 opkg update 报错
-          sed -i '/file:packages/d' repositories.conf
+          # 本地仓库不用了；官方 feed 的 Packages.sig 在没有对应公钥时会被判校验失败，
+          # 一失败整个索引就被当作不可用（表现是 Unknown package 'libc'），所以一并关掉校验
+          sed -i '/file:packages/d; /^option check_signature/d' repositories.conf
           # 覆盖层 = 第三方解包出来的文件 + 仓库自带的 files/（后者优先，能覆盖默认配置）
           WR="$GITHUB_WORKSPACE/wr-files"
           rm -rf "$WR" && mkdir -p "$WR"
