@@ -53,7 +53,8 @@ jobs:
       - name: 装依赖
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq zstd
+          # zstd 用于解包 IB；qemu-utils 提供 qemu-img，x86 目标要出 qcow2 镜像，缺它会直接判失败
+          sudo apt-get install -y -qq zstd qemu-utils
 
       - name: 缓存 ImageBuilder
         uses: actions/cache@v4
@@ -176,6 +177,9 @@ jobs:
           print("已改成分批安装（每批 8 个）+ 去掉 --verify-program")
           PYPATCH
           cd "$IB"
+          # opkg 在 rootfs 里装上百个包时会随机 Segfault，怀疑是深递归耗尽默认 8MB 栈；
+          # 把栈放开到无限制，子进程继承该限制。
+          ulimit -s unlimited || true
           make image \
             PROFILE="$PROFILE" \
             PACKAGES="$PKGS" \
