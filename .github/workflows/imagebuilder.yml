@@ -190,12 +190,13 @@ jobs:
       - name: 整理产物
         run: |
           set -euo pipefail
-          SUFFIX=$(printf '%s' "$TGT" | tr '/' '-')
           mkdir -p dist
-          cp -v out/targets/"$SUFFIX"/*.img.gz dist/ 2>/dev/null || true
-          cp -v out/targets/"$SUFFIX"/*.manifest dist/ 2>/dev/null || true
-          cp -v out/targets/"$SUFFIX"/sha256sums dist/ 2>/dev/null || true
+          # 不写死 out/targets/x86/64 这种层级：不同 IB 版本、不同 target 的目录深度不一样，
+          # 按文件名捞更稳。img.gz / ISO / manifest / sha256sums 都要，qcow2、vhdx 这类大件不要。
+          find out -type f \( -name '*.img.gz' -o -name '*.iso' -o -name '*.manifest' \) -exec cp -v {} dist/ \;
+          find out -type f -name 'sha256sums' | head -1 | xargs -r -I{} cp -v {} dist/
           ls -lh dist
+          [ -n "$(ls -A dist)" ] || { echo "❌ dist 里什么都没捞到"; exit 1; }
           rm -rf out
 
       - name: 上传 artifact
