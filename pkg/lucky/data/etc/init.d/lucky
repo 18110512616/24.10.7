@@ -1,19 +1,20 @@
 #!/bin/sh /etc/rc.common
 # Lucky 3.8.1 (XiaoJV) service wrapper
-# 配置目录固定 /etc/lucky，与上游 systemd unit 的 -c /etc/lucky/lucky.conf 口径一致。
+# 用配置目录模式（-cd）：面板「备份」导出的整套 .lkcf 直接铺在
+# /etc/config/lucky.daji，Lucky 启动时读写这一套，等于「开箱即是原机配置」。
+# 目录名沿用蓝本已验证的 lucky.daji，别随意改——改名等于换一套配置。
 
 START=96
 STOP=10
 USE_PROCD=1
 
 PROG=/usr/bin/lucky
-CONFDIR=/etc/lucky
-CONF=$CONFDIR/lucky.conf
+CONFDIR=/etc/config/lucky.daji
 
 start_service() {
 	mkdir -p "$CONFDIR"
 	procd_open_instance
-	procd_set_param command "$PROG" -c "$CONF" -ds
+	procd_set_param command "$PROG" -cd "$CONFDIR" -ds
 	procd_set_param respawn 3600 5 0
 	procd_set_param stdout 1
 	procd_set_param stderr 1

@@ -24,6 +24,10 @@ luci-i18n-lucky-zh-cn              https://github.com/18110512616/24.10.7/releas
 smartdns                           https://downloads.immortalwrt.org/releases/24.10.7/packages/x86_64/packages/smartdns_48.4-r1_x86_64.ipk  ipk-files
 luci-app-smartdns                  https://downloads.immortalwrt.org/releases/24.10.7/packages/x86_64/luci/luci-app-smartdns_1.2025.47.2-r1_all.ipk  ipk-files
 
+# ---- LuCI 主题 Argon（只装主题本体，不装 luci-app-argon-config）----
+# 包内自带 /etc/uci-defaults/30_luci-theme-argon，首启会把默认主题设成 argon，无需另写脚本
+luci-theme-argon                   https://downloads.immortalwrt.org/releases/24.10.7/packages/x86_64/luci/luci-theme-argon_2.4.3-r20250722_all.ipk  ipk-files
+
 # ---- NaiLink（自用 fork，daed-router；它要的 kmod 与 geo 数据仍在 packages.txt 走 opkg）----
 daed-router                        https://github.com/18110512616/NaiLink/releases/download/openwrt-v0.6.97/daed-router-0.6.97-x86_64.ipk  ipk-files
 luci-app-daed-router               https://github.com/18110512616/NaiLink/releases/download/openwrt-v0.6.97/luci-app-daed-router-0.6.97.ipk  ipk-files

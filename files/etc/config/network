@@ -1,0 +1,50 @@
+# 默认 LAN 192.168.1.10。网口角色不写死：首启由 /etc/uci-defaults/05-netports.sh
+# 按实际网口数重排（多网口时最后一个网口作 WAN，其余并进 LAN 桥；单网口全部归 LAN）。
+# 这里的 ports / wan device 只是单网卡和探测失败时的兜底。
+
+config interface 'loopback'
+	option device 'lo'
+	option proto 'static'
+	option ipaddr '127.0.0.1'
+	option netmask '255.0.0.0'
+
+config globals 'globals'
+
+config device 'brlan'
+	option name 'br-lan'
+	option type 'bridge'
+	list ports 'eth0'
+
+config interface 'lan'
+	option device 'br-lan'
+	option proto 'static'
+	option ipaddr '192.168.1.10'
+	option netmask '255.255.255.0'
+	option ip6assign '60'
+
+config interface 'wan'
+	option device 'eth1'
+	option proto 'dhcp'
+
+# ---- WireGuard 回家隧道（服务端）----
+# 密钥沿用现网那套（从 192.168.1.10 的 /etc/config/network 只读抄下来），
+# 50-wg.sh 的幂等逻辑会 uci get 到 private_key 就沿用，不会重新生成，
+# 所以手机上现有的客户端配置刷完新固件继续可用。
+config interface 'wg0'
+	option proto 'wireguard'
+	option private_key 'EEHsvpgAT/I5/NneUjF29iDs9MSc/wrw3O2qdqtsnF8='
+	option listen_port '51820'
+	option mtu '1280'
+	list addresses '192.168.9.1/24'
+
+config wireguard_wg0 'wgpeer_laptop'
+	option description 'laptop'
+	option private_key '4EAxJoFDDOz2QfxWFNjHVBFRFWnfFUFrZBLij5aiflQ='
+	option public_key '7rebkPzr8our+KckzArFyusLiNU4M7UJe4KpKdBPjkI='
+	list allowed_ips '192.168.9.2/32'
+
+config wireguard_wg0 'wgpeer_phone'
+	option description 'phone'
+	option private_key 'IFf+DwsKSg6lj2FP1fgMMsuy5VZWmG9r16c6ega1Nno='
+	option public_key 'FP7vFAOnucU0EXAeoxVfb6MWJqVctedZSf74RpHb0yg='
+	list allowed_ips '192.168.9.3/32'

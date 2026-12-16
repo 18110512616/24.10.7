@@ -1,0 +1,6 @@
+# daed 首启即启用。上游包默认 enabled=0，所以这里直接翻成 1，
+# 配合下面 S99 的 rc 链接，rcS 阶段（START=99）就会拉起。
+config daed 'main'
+	option enabled '1'
+	option listen_port '2023'
+	option subscription_proxy 'auto'

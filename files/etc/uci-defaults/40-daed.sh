@@ -1,0 +1,36 @@
+#!/bin/sh
+# 40-daed.sh —— 首启启用并拉起 daed（NaiLink daed-router）
+#
+# daed 的 init 里是 config_get_bool enabled main enabled 0，默认 0 就直接 return，
+# 所以既要 rc.d 里有 S99 链接（构建时由 ipk-to-overlay 按 START=99 自动建），
+# 也要 /etc/config/daed 的 enabled=1（由 files/etc/config/daed 铺进去，这里再幂等兜底）。
+
+LOG="/etc/config/uci-defaults-log.txt"
+INIT="/etc/init.d/daed"
+
+if [ ! -x "$INIT" ]; then
+	echo "daed: $INIT 不存在，跳过" >> "$LOG"
+	exit 0
+fi
+
+uci -q set daed.main.enabled='1'
+uci -q commit daed
+
+"$INIT" enable >/dev/null 2>&1
+# 只置 enabled 并建 rc.d/S99 链接，不在这里强启：本脚本跑在 boot(START=10) 的
+# uci-defaults 阶段，此时 network(START=20) 还没起来，wg0/br-lan 可能都还不存在，
+# 这时候 dae 挂 BPF 会报 "no such device" 直接退出。交给 S99 自然启动更稳。
+echo "daed: enabled=1（rc.d/S99 由 enable 保证，等 S99 自然启动，避免早期挂 BPF 失败）" >> "$LOG"
+
+# 后台自检：boot 阶段（START=10）跑这里时 daed 是 S99 还没轮到，
+# 所以等 45 秒再看进程，失败多半是 check 没过或缺内核二进制，日志里留痕。
+(
+	sleep 45
+	if pgrep -f '/usr/bin/daed run' >/dev/null 2>&1; then
+		echo "daed: 自检 ok，进程在跑" >> "$LOG"
+	else
+		echo "daed: 自检失败，进程未起来（看 /var/log/daed/daed.log 或 Services > NaiLink 的兼容性检查）" >> "$LOG"
+	fi
+) &
+
+exit 0

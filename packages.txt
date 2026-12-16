@@ -38,3 +38,14 @@ openssh-sftp-server
 # ---- 换成 dnsmasq-full（需要按域名/按客户端做 DNS 分流时才有意义）----
 -dnsmasq
 dnsmasq-full
+
+# ---- PPPoE 拨号（05-netports.sh 首启把最后一个网口配成 pppoe）----
+ppp
+ppp-mod-pppoe
+
+# ---- WireGuard 回家隧道（50-wg.sh 首启建 wg0 服务端）----
+# kmod 在 kmods 源，wireguard-tools 在 base 源，luci-proto-wireguard 会自己拉
+# luci-lib-uqr / resolveip / ucode（二维码与密钥生成要用）
+kmod-wireguard
+wireguard-tools
+luci-proto-wireguard

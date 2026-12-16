@@ -50,13 +50,32 @@ DISTRO=openwrt TGT=x86/64 PROFILE=generic ROOTFS=1024 ./scripts/build-local.sh
 
 **换 LuCI 的 SSL 变体要小心**：ImageBuilder 默认包已含 `libustream-openssl`，如果写 `luci-ssl`，它拉的是 `libustream-mbedtls` + `px5g-mbedtls`，和默认包抢同一个 `libustream-ssl.so`，必然 `check_data_file_clashes` 失败。用 `luci-ssl-openssl`。
 
-**改首启行为**：放 `files/etc/uci-defaults/*.sh`，首次开机执行一次后自动删除。示例见 `files/etc/uci-defaults/00-defaults.sh`（时区、主机名、NTP）。
+**改首启行为**：放 `files/etc/uci-defaults/*.sh`，**按文件名排序执行**，首次开机各跑一次后自动删除。当前顺序：`05-netports.sh`（网口角色/PPPoE/LAN 地址）→ `20-smartdns.sh` → `30-lucky.sh` → `40-daed.sh` → `50-wg.sh`。新脚本要按数字前缀插进这条链，注意它跑在 `boot`(START=10) 里、早于 `network`(START=20)，所以别在里面起依赖网络的进程。
 
 **放静态配置**：`files/etc/config/xxx` 会被作为镜像默认配置铺进去；用户升级用 sysupgrade 时保不保留取决于 `keep.d`，IB 出来的镜像没有 `keep.d`，升级会保留用户现有配置。
 
 ## 已知边界
 
-- **不写死凭据**：这是公开仓库，`files/` 里别放密码、token、私钥。要首启播种账号密码，走仓库 Secret + workflow 渲染（需要时再加）。
+- **凭据随覆盖层直写**：本仓已转私有，`files/` 里直接带 root 密码哈希（`etc/shadow`）、WireGuard 私钥、PPPoE 账号密码、daed 面板凭据（`wing.db`）。这些都不写进 README。
 - **rootfs 分区**：x86 官方默认够装常规 LuCI 套件；要塞一堆第三方包就要 `rootfs_partsize` 调大。
 - **ISO 自启镜像**：IB 只出 `img.gz`。要做开机即装的 ISO，得另加一步封装（之前那套独立 action 可以复用）。
 - **内核模块类包**：能装，但必须是官方源里同版本发的（内核 magic 对得上）；自己编的 kmod 装不上。
+
+## 预置的开箱状态
+
+`files/` 覆盖层把这些直接铺进镜像，刷完即用，不需要开机向导。
+
+| 项 | 行为 |
+|---|---|
+| LAN | 多网口：固定 `192.168.1.10`；**单网口：固定 `192.168.1.80`**、网关指向上级 `192.168.1.10`（旁路由/测试机形态） |
+| WAN | 多网口：最后一个 `ethN` 作 WAN 走 PPPoE（`ipv6=1`、keepalive 10）；单网口：不配 WAN、不拨号 |
+| 主机名 / 时区 | `Router` / `CST-8` / `Asia/Shanghai`，`ttylogin=0` |
+| root 密码 | 预置在 `files/etc/shadow`（sha512 哈希，非明文），权限 600 |
+| 主题 | `luci-theme-argon 2.4.3`，不装 `luci-app-argon-config` |
+| DNS | smartdns 监听 **853**，dnsmasq 单上游 `127.0.0.1#853`，`dns-hijack` 用 nft 劫持本机 53 到 smartdns |
+| daed | 首启 `enabled=1`，预置 `wing.db`（DNS 上游已从 5053 改成 853），等 rc.d/S99 自然启动 |
+| daed 库两版 | `wing.db` = `lan_interface:"br-lan,wg0"`（多网口）；`wing.db-single` = `lan_interface:"br-lan"`（单网口，由 `05-netports.sh` 自动覆盖）。单网口没有 wg0，dae 挂 BPF 找不到设备会起不来，所以必须换 |
+| Lucky | 3.8.1，`-cd /etc/config/lucky.daji -ds` 读现成备份，`30-lucky.sh` 负责 enable + 自检 |
+| WireGuard | 多网口：`wg0 192.168.9.1/24`、UDP 51820、MTU 1280，两个对端的私钥/公钥已预置（现有客户端配置刷机后继续可用）；**单网口：整段停用**（删 wg0 与对端，避免抢 `192.168.9.0/24` 回程路由） |
+
+判板口径是物理网口数（`ls /sys/class/net | grep -E '^eth[0-9]+$'`）：`≥2` 走主路由分支，`=1` 走旁路由分支，`0` 保留 `files/etc/config/network` 的兜底（LAN `192.168.1.10`）。
