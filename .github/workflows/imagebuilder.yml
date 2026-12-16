@@ -93,13 +93,13 @@ jobs:
           tar --zstd -xf "$HOME/ib-cache/$FILE" -C "$HOME/ib"
           ls "$HOME/ib"
 
-      - name: 并入第三方包
+      - name: 准备第三方覆盖层
         env:
           DL_TOKEN: ${{ secrets.THIRD_PARTY_TOKEN }}
         run: |
           set -euo pipefail
-          IB=$(find "$HOME/ib" -maxdepth 1 -type d -name '*imagebuilder*' | head -1)
-          mkdir -p "$IB/packages" /tmp/tp
+          OV="$GITHUB_WORKSPACE/overlay"
+          rm -rf "$OV" /tmp/tp && mkdir -p "$OV" /tmp/tp
           while read -r name url kind; do
             [ -n "${url:-}" ] || continue
             f="/tmp/tp/$(basename "$url")"
@@ -107,37 +107,25 @@ jobs:
             if [ -n "${DL_TOKEN:-}" ]; then
               curl -fL --retry 3 -H "Authorization: Bearer $DL_TOKEN" -o "$f" "$url"
             else
-              curl -fL --retry 3 -o "$f" "$url"
+              curl -fL --retry 3 --retry-delay 2 -o "$f" "$url"
             fi
-            case "${kind:-ipk}" in
+            case "${kind:-ipk-files}" in
               lucky-core)
-                # XiaoJV 版只发裸二进制（tar.gz），这里用仓库内 pkg/lucky 的 control + init 现场打成 ipk
-                rm -rf /tmp/luckypkg && cp -r pkg/lucky /tmp/luckypkg
-                mkdir -p /tmp/luckypkg/data/usr/bin
+                # XiaoJV 版只发裸二进制（tar.gz）；init 脚本取自仓库内 pkg/lucky/data
                 tar xzf "$f" -C /tmp/tp lucky
-                cp /tmp/tp/lucky /tmp/luckypkg/data/usr/bin/lucky
-                chmod 755 /tmp/luckypkg/data/usr/bin/lucky
-                python3 scripts/ipk-normalize.py --pack /tmp/luckypkg --out "$IB/packages/lucky_3.8.1_x86_64.ipk"
+                mkdir -p "$OV/usr/bin" "$OV/etc/rc.d"
+                install -m 755 /tmp/tp/lucky "$OV/usr/bin/lucky"
+                cp -a pkg/lucky/data/. "$OV/"
+                ln -sf ../init.d/lucky "$OV/etc/rc.d/S96lucky"
+                echo "✅ lucky 二进制已铺入覆盖层"
                 ;;
-              *)
-                cp "$f" "$IB/packages/$(basename "$f")"
+              ipk-files)
+                python3 scripts/ipk-to-overlay.py --ipk "$f" --overlay "$OV"
                 ;;
             esac
           done < <(sed -e 's/#.*//' thirdparty.txt | awk 'NF>=2')
-          if compgen -G "$IB/packages/*.ipk" > /dev/null; then
-            python3 scripts/ipk-normalize.py "$IB"/packages/*.ipk
-            # 本地仓库是 CI 现场生成的，没有 usign 签名；留着 option check_signature 时 opkg 会
-            # 因为缺 Packages.sig 整段拒绝 file:packages，最终表现就是 Unknown package。
-            sed -i '/^option check_signature/d' "$IB/repositories.conf"
-            python3 scripts/ipk-normalize.py --index "$IB/packages"
-            # 索引必须比 ipk 新，否则 ImageBuilder 的 package_reload 会自己重建一份（那份没签名）
-            sleep 1
-            touch "$IB/packages/Packages" "$IB/packages/Packages.gz"
-            echo "---- 本地仓库索引 ----"
-            cat "$IB/packages/Packages"
-          else
-            echo "第三方清单为空，跳过"
-          fi
+          echo "---- 覆盖层内容 ----"
+          find "$OV" -maxdepth 2 -mindepth 1 | sort
 
       - name: 列出可用 PROFILE
         run: |
@@ -177,13 +165,21 @@ jobs:
           print("已改成分批安装（每批 8 个）+ 去掉 --verify-program")
           PYPATCH
           cd "$IB"
+          # 第三方包不再走本地 opkg 仓库，把那条 file:packages 源摘掉，免得 opkg update 报错
+          sed -i '/file:packages/d' repositories.conf
+          # 覆盖层 = 第三方解包出来的文件 + 仓库自带的 files/（后者优先，能覆盖默认配置）
+          WR="$GITHUB_WORKSPACE/wr-files"
+          rm -rf "$WR" && mkdir -p "$WR"
+          [ -d "$GITHUB_WORKSPACE/overlay" ] && cp -a "$GITHUB_WORKSPACE/overlay/." "$WR/"
+          cp -a "$GITHUB_WORKSPACE/files/." "$WR/"
+          echo "覆盖层文件数: $(find "$WR" -type f | wc -l)"
           # opkg 在 rootfs 里装上百个包时会随机 Segfault，怀疑是深递归耗尽默认 8MB 栈；
           # 把栈放开到无限制，子进程继承该限制。
           ulimit -s unlimited || true
           make image \
             PROFILE="$PROFILE" \
             PACKAGES="$PKGS" \
-            FILES="$GITHUB_WORKSPACE/files" \
+            FILES="$GITHUB_WORKSPACE/wr-files" \
             BIN_DIR="$GITHUB_WORKSPACE/out" \
             ${ROOTFS:+ROOTFS_PARTSIZE=$ROOTFS} \
             ${EXTRA:+EXTRA_IMAGE_NAME=$EXTRA}

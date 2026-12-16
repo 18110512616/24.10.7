@@ -1,20 +1,29 @@
 # 第三方包清单：包名 + 直链（+ 可选处理方式），一行一个
 #
-# 这些包不在官方源里，CI 会下载 → 统一成 opkg 认的标准 ar 归档（有的第三方 ipk 是 gzip-tar）
-# → 塞进 ImageBuilder 的本地包目录 packages/ 并重建索引，然后就能像官方包一样写进 packages.txt。
+# 这些包不在官方源里（个别官方源的包也放这里图省事），CI 不再通过 opkg 安装它们，
+# 而是把包里的文件解出来直接铺进固件的文件覆盖层（FILES）。原因：ImageBuilder 自带的
+# opkg 在这台 runner 上装到几十个包之后会稳定 Segmentation fault，崩点随清单移动，
+# 分批 / 去掉 verify-program / 放开栈限制都没绕过；绕开 opkg 这条路走通了。
+#
+# 代价：opkg 数据库里没有这些包的记录，不能 opkg 卸载或升级。对预装固件没有影响。
 #
 # 字段：包名  下载地址  [处理方式]
-#   处理方式省略 = 普通 ipk，原样规范化
-#   lucky-core   = XiaoJV 版只发 tar.gz 二进制，按仓库内 pkg/lucky 的 control + init 现场打成 ipk
+#   处理方式省略 = ipk-files，解 ipk 里的 data.tar.* 铺进覆盖层
+#   ipk-files    = 同上，显式写法
+#   lucky-core   = XiaoJV 版只发 tar.gz 二进制，配仓库内 pkg/lucky 的 init 一起铺
 #
 # 换版本：改 URL 里的 tag 与文件名即可；架构后缀随目标平台变（这里是 x86_64）。
-#
+
 # ---- Lucky（XiaoJV 3.8.1，版本锁定，不要跟着上游升）----
 # 三个资产从 fanchmwrt 的私有 release 转存到本仓公开 release deps-lucky-xiaojv-3.8.1，CI 无需鉴权
 lucky                              https://github.com/18110512616/24.10.7/releases/download/deps-lucky-xiaojv-3.8.1/lucky_3.8.1_Linux_x86_64_xiaojv.tar.gz  lucky-core
-luci-app-lucky                     https://github.com/18110512616/24.10.7/releases/download/deps-lucky-xiaojv-3.8.1/luci-app-lucky_3.0.0-31_all.ipk
-luci-i18n-lucky-zh-cn              https://github.com/18110512616/24.10.7/releases/download/deps-lucky-xiaojv-3.8.1/luci-i18n-lucky-zh-cn_3.0.0-31_all.ipk
+luci-app-lucky                     https://github.com/18110512616/24.10.7/releases/download/deps-lucky-xiaojv-3.8.1/luci-app-lucky_3.0.0-31_all.ipk  ipk-files
+luci-i18n-lucky-zh-cn              https://github.com/18110512616/24.10.7/releases/download/deps-lucky-xiaojv-3.8.1/luci-i18n-lucky-zh-cn_3.0.0-31_all.ipk  ipk-files
 
-# ---- NaiLink（自用 fork，daed-router）----
-daed-router                        https://github.com/18110512616/NaiLink/releases/download/openwrt-v0.6.97/daed-router-0.6.97-x86_64.ipk
-luci-app-daed-router               https://github.com/18110512616/NaiLink/releases/download/openwrt-v0.6.97/luci-app-daed-router-0.6.97.ipk
+# ---- SmartDNS（本体 + 面板，取自 immortalwrt 24.10.7 官方源，同样走铺文件）----
+smartdns                           https://downloads.immortalwrt.org/releases/24.10.7/packages/x86_64/packages/smartdns_48.4-r1_x86_64.ipk  ipk-files
+luci-app-smartdns                  https://downloads.immortalwrt.org/releases/24.10.7/packages/x86_64/luci/luci-app-smartdns_1.2025.47.2-r1_all.ipk  ipk-files
+
+# ---- NaiLink（自用 fork，daed-router；它要的 kmod 与 geo 数据仍在 packages.txt 走 opkg）----
+daed-router                        https://github.com/18110512616/NaiLink/releases/download/openwrt-v0.6.97/daed-router-0.6.97-x86_64.ipk  ipk-files
+luci-app-daed-router               https://github.com/18110512616/NaiLink/releases/download/openwrt-v0.6.97/luci-app-daed-router-0.6.97.ipk  ipk-files
