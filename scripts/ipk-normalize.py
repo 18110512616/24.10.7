@@ -186,6 +186,16 @@ def build_index(directory: str) -> None:
                 k, _, v = line.partition(":")
                 cur = k.strip()
                 kv[cur] = v.strip()
+        # Installed-Size 单位是 KB。有的第三方 control 误写成字节（例如 59238400=59MB），
+        # 这种值会让 opkg 在空间/内存计算里溢出并直接崩溃，这里统一折回 KB。
+        try:
+            isize = int(kv.get("Installed-Size") or 0)
+        except ValueError:
+            isize = 0
+        if isize > 1_000_000:
+            isize //= 1024
+        kv["Installed-Size"] = str(isize)
+
         kv["Filename"] = name
         kv["Size"] = str(os.path.getsize(path))
         with open(path, "rb") as f:
