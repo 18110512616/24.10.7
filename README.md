@@ -26,7 +26,14 @@ Actions → **ImageBuilder 出包** → Run workflow，四个参数：
 - `rootfs_partsize`：留空用官方默认；包多到放不下再填 `1024` 这类值
 - `extra_name`：给镜像文件名加后缀，比如 `-n100`
 
-产物直接发到固定 Release `firmware-24.10.7-x86-64-full`（每次构建覆盖同名资产）：`*.img.gz`、`*.iso`、`*.manifest`、`sha256sums`。不再传 artifact（账号级 artifact 配额会被别的仓吃掉）。
+产物只出两种，直接发到固定 Release `firmware-24.10.7-x86-64-full`（每次构建覆盖同名资产）：
+
+- `immortalwrt-24.10.7-full-x86-64-generic-squashfs-combined.img.gz` —— 整盘固件（MBR + grub，BIOS 引导）
+- `custom-installer-x86_64.iso` —— `build_iso` job 调 `18110512616/iso-installer-action@v1` 封装的可启动安装器，Live 里执行 `ddd` 全自动写盘
+
+`build` job 只保留非 efi 的整盘镜像，ext4 变体、efi 变体、ImageBuilder 自带的两份 ISO、manifest、sha256sums 全部丢弃（主路由是 MBR + grub，efi 变体是 GPT 布局，SeaBIOS 下起不来）。发布前会清掉 Release 上除这两个以外的历史资产。
+
+中间用 artifact 在 `build` → `build_iso` 之间传 img.gz；最终 Release 里只有上面两个文件。
 
 ## 在本地出包
 

@@ -239,19 +239,69 @@ jobs:
             ${ROOTFS:+ROOTFS_PARTSIZE=$ROOTFS} \
             ${EXTRA:+EXTRA_IMAGE_NAME=$EXTRA}
 
-      - name: 整理产物
+      - name: 整理产物（只留整盘 img.gz）
         run: |
           set -euo pipefail
           mkdir -p dist
-          # 不写死 out/targets/x86/64 这种层级：不同 IB 版本、不同 target 的目录深度不一样，
-          # 按文件名捞更稳。img.gz / ISO / manifest / sha256sums 都要，qcow2、vhdx 这类大件不要。
-          find out -type f \( -name '*.img.gz' -o -name '*.iso' -o -name '*.manifest' \) -exec cp -v {} dist/ \;
-          find out -type f -name 'sha256sums' | head -1 | xargs -r -I{} cp -v {} dist/
+          # 与 fanchmwrt 的链路对齐：产物只出两种——整盘固件 img.gz + 可启动安装器 ISO。
+          # ImageBuilder 的 x86/64 generic 一次会吐 6 个 img.gz（squashfs/ext4 × combined/rootfs × efi/非efi）
+          # 和 2 个 ISO（IB 自带的 ISO 不能直刷，只作光盘引导），这里只取非 efi 的整盘镜像：
+          # 目标盘（含主路由）是 MBR + grub 引导，efi 变体是 GPT 布局，SeaBIOS 下起不来。
+          F=$(find out -type f -name '*squashfs-combined.img.gz' | head -1)
+          if [ -z "$F" ]; then
+            echo "❌ 没找到 squashfs-combined.img.gz，out 目录内容："
+            find out -type f | head -50
+            exit 1
+          fi
+          echo "采用整盘镜像: $F"
+          cp -v "$F" dist/
           ls -lh dist
-          [ -n "$(ls -A dist)" ] || { echo "❌ dist 里什么都没捞到"; exit 1; }
           rm -rf out
+          [ -n "$(ls -A dist)" ] || { echo "❌ dist 里什么都没捞到"; exit 1; }
 
-      - name: 发布到固定 Release（每次构建覆盖同名资产）
+      - name: 上传固件 artifact（供 ISO 封装）
+        uses: actions/upload-artifact@v4
+        with:
+          name: firmware-img
+          path: dist/*.img.gz
+          if-no-files-found: error
+
+  build_iso:
+    name: 封装安装器 ISO
+    needs: build
+    runs-on: ubuntu-22.04
+    timeout-minutes: 60
+    env:
+      DISTRO: ${{ inputs.distro || 'immortalwrt' }}
+      VER: ${{ inputs.version || '24.10.7' }}
+      TGT: ${{ inputs.target || 'x86/64' }}
+      EXTRA: ${{ inputs.extra_name }}
+    steps:
+      - name: 取源码
+        uses: actions/checkout@v4
+
+      - name: 下载固件 artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: firmware-img
+
+      - name: 定位固件镜像
+        id: fw
+        run: |
+          set -euo pipefail
+          F=$(ls *squashfs-combined.img.gz | head -1)
+          [ -n "$F" ] || { echo "❌ 没拿到 img.gz"; ls -l; exit 1; }
+          echo "固件文件: $F"
+          echo "fw=$F" >> "$GITHUB_OUTPUT"
+
+      - name: 封装可启动安装器 ISO
+        uses: 18110512616/iso-installer-action@v1
+        with:
+          firmware_img: ${{ github.workspace }}/${{ steps.fw.outputs.fw }}
+          iso_name: custom-installer-x86_64.iso
+          menu_title: "ImmortalWrt Installer"
+
+      - name: 发布到固定 Release（img.gz + ISO 两个资产）
         env:
           GH_TOKEN: ${{ secrets.THIRD_PARTY_TOKEN || github.token }}
         run: |
@@ -261,11 +311,18 @@ jobs:
           if ! gh release view "$TAG" >/dev/null 2>&1; then
             gh release create "$TAG" \
               --title "$TAG" \
-              --notes "自动发布：${DISTRO} ${VER} ${TGT} / ${PROFILE}，workflow run #${GITHUB_RUN_NUMBER}（${GITHUB_SHA}）"
+              --notes "自动发布：${DISTRO} ${VER} ${TGT} / img.gz + installer ISO，workflow run #${GITHUB_RUN_NUMBER}（${GITHUB_SHA}）"
           else
             echo "Release 已存在，覆盖上传同名资产"
           fi
-          gh release upload "$TAG" dist/* --clobber
+          # 先清掉历史遗留的其他资产（旧的多格式 img.gz / IB 自带 ISO / manifest / sha256sums）
+          gh release view "$TAG" --json assets --jq '.assets[].name' | while read -r a; do
+            case "$a" in
+              *squashfs-combined.img.gz|custom-installer-x86_64.iso) ;;
+              *) echo "删除旧资产: $a"; gh release delete-asset "$TAG" "$a" -y ;;
+            esac
+          done
+          gh release upload "$TAG" *.img.gz custom-installer-x86_64.iso --clobber
           echo "---- Release 资产 ----"
           gh release view "$TAG" --json assets --jq '.assets[] | "\(.name)  \(.size)"'
 
@@ -275,6 +332,6 @@ jobs:
           GH_TOKEN: ${{ secrets.THIRD_PARTY_TOKEN || github.token }}
         run: |
           set -euo pipefail
-          gh release create "${GITHUB_REF_NAME}" dist/* \
+          gh release create "${GITHUB_REF_NAME}" *.img.gz custom-installer-x86_64.iso \
             --title "${GITHUB_REF_NAME} ${DISTRO} ${VER}" \
             --generate-notes
