@@ -53,8 +53,9 @@ jobs:
       - name: 装依赖
         run: |
           sudo apt-get update -qq
-          # zstd 用于解包 IB；qemu-utils 提供 qemu-img，x86 目标要出 qcow2 镜像，缺它会直接判失败
-          sudo apt-get install -y -qq zstd qemu-utils
+          # zstd 解包 IB；qemu-utils 提供 qemu-img（x86 目标要出 qcow2/vhdx/vmdk，缺了直接失败）；
+          # genisoimage 提供 mkisofs（x86 目标还要出 ISO，缺了报 mkisofs: command not found）
+          sudo apt-get install -y -qq zstd qemu-utils genisoimage
 
       - name: 缓存 ImageBuilder
         uses: actions/cache@v4
