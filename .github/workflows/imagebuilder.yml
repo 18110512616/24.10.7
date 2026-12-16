@@ -151,6 +151,24 @@ jobs:
           IB=$(find "$HOME/ib" -maxdepth 1 -type d -name '*imagebuilder*' | head -1)
           PKGS=$(sed -e 's/#.*//' -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' packages.txt | grep -v '^$' | paste -sd ' ' -)
           echo "包清单: ${PKGS}"
+          # ImageBuilder 自带的 opkg 在一次 install 里装完所有包时，会随着数量累积而 segfault
+          # （连续五次都在包列表后段崩，崩点随清单变化而移动，与具体包无关）。
+          # 这里把第三方包拆成单独的第二批，两个大包的解析不再压在同一进程里。
+          TP_NAMES=$(sed -e 's/#.*//' thirdparty.txt | awk 'NF>=2{print $1}' | paste -sd ' ' -)
+          if [ -n "$TP_NAMES" ]; then
+            python3 - "$IB/Makefile" $TP_NAMES <<'PYPATCH'
+          import sys
+          path, names = sys.argv[1], sys.argv[2:]
+          src = open(path).read()
+          old = "\t$(OPKG) install $(BUILD_PACKAGES)\n"
+          if old not in src:
+              raise SystemExit("❌ Makefile 里的 package_install 结构变了，没法拆批")
+          new = ("\t$(OPKG) install $(filter-out %s,$(BUILD_PACKAGES))\n"
+                 "\t$(OPKG) install %s\n") % (" ".join(names), " ".join(names))
+          open(path, "w").write(src.replace(old, new, 1))
+          print("已拆分安装批次：第二批 = " + " ".join(names))
+          PYPATCH
+          fi
           cd "$IB"
           make image \
             PROFILE="$PROFILE" \
