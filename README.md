@@ -75,7 +75,10 @@ DISTRO=openwrt TGT=x86/64 PROFILE=generic ROOTFS=1024 ./scripts/build-local.sh
 | DNS | smartdns 监听 **853**，dnsmasq 单上游 `127.0.0.1#853`，`dns-hijack` 用 nft 劫持本机 53 到 smartdns |
 | daed | 首启 `enabled=1`，预置 `wing.db`（DNS 上游已从 5053 改成 853），等 rc.d/S99 自然启动 |
 | daed 库两版 | `wing.db` = `lan_interface:"br-lan,wg0"`（多网口）；`wing.db-single` = `lan_interface:"br-lan"`（单网口，由 `05-netports.sh` 自动覆盖）。单网口没有 wg0，dae 挂 BPF 找不到设备会起不来，所以必须换 |
+| daed 规则分类 | 两版库的分流规则 `domain(geosite:gfw) -> proxy` 已改成 `domain(geosite:GEOLOCATION-!CN)`。24.10.7 走官方 `v2ray-geosite`（分类名大写，且新版已移除小写 `gfw`），沿用旧库会报 `code gfw not found in /usr/share/daed/geosite.dat` 并导致 daed 起内核失败 |
 | Lucky | 3.8.1，`-cd /etc/config/lucky.daji -ds` 读现成备份，`30-lucky.sh` 负责 enable + 自检 |
+| Lucky 面板 | 用官方 feed 的 `luci-app-lucky 2.2.2-r1`（lua 版，状态页 + 启停）。**不要换回 XiaoJV 的 3.0.0-31**：那版 js 页面依赖 `/usr/libexec/lucky-call`、`lucky-watchdog` 两个 helper，它的 ipk 里根本没打包，装上首页就报「加载错误 … 未找到资源」。另外 `/etc/config/lucky` 是菜单注册的硬前提（controller 里 `access()` 判断），覆盖层必须铺，否则 Services 下看不到 Lucky |
+| 中文包 | `luci-i18n-base`、`firewall`、`lucky`、`smartdns`、`package-manager` 全在，缺 smartdns 的 lmo 会整片英文，缺 package-manager 的 lmo 菜单里「软件包」会显示 "Software" |
 | WireGuard | 多网口：`wg0 192.168.9.1/24`、UDP 51820、MTU 1280，两个对端的私钥/公钥已预置（现有客户端配置刷机后继续可用）；**单网口：整段停用**（删 wg0 与对端，避免抢 `192.168.9.0/24` 回程路由） |
 
 判板口径是物理网口数（`ls /sys/class/net | grep -E '^eth[0-9]+$'`）：`≥2` 走主路由分支，`=1` 走旁路由分支，`0` 保留 `files/etc/config/network` 的兜底（LAN `192.168.1.10`）。

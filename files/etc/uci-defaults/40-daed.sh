@@ -26,10 +26,15 @@ echo "daed: enabled=1（rc.d/S99 由 enable 保证，等 S99 自然启动，避�
 # 所以等 45 秒再看进程，失败多半是 check 没过或缺内核二进制，日志里留痕。
 (
 	sleep 45
-	if pgrep -f '/usr/bin/daed run' >/dev/null 2>&1; then
-		echo "daed: 自检 ok，进程在跑" >> "$LOG"
-	else
+	# 光看进程不够：本次实测过「进程在跑但路由规则加载失败」的情形，
+	# 必须日志里出现 Ready 才算内核/规则真的挂上。
+	if ! pgrep -f '/usr/bin/daed run' >/dev/null 2>&1; then
 		echo "daed: 自检失败，进程未起来（看 /var/log/daed/daed.log 或 Services > NaiLink 的兼容性检查）" >> "$LOG"
+	elif [ -f /var/log/daed/daed.log ] && tail -n 80 /var/log/daed/daed.log | grep -q 'msg=Ready'; then
+		echo "daed: 自检 ok，进程在跑且规则已加载进内核（log 出现 Ready）" >> "$LOG"
+	else
+		echo "daed: 进程在跑但规则未加载成功（log 无 Ready，常见为 geosite/geoip 分类名不匹配）" >> "$LOG"
+		[ -f /var/log/daed/daed.log ] && tail -n 6 /var/log/daed/daed.log | sed 's/^/daed log: /' >> "$LOG"
 	fi
 ) &
 

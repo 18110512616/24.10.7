@@ -17,12 +17,21 @@
 # ---- Lucky（XiaoJV 3.8.1，版本锁定，不要跟着上游升）----
 # 三个资产从 fanchmwrt 的私有 release 转存到本仓公开 release deps-lucky-xiaojv-3.8.1，CI 无需鉴权
 lucky                              https://github.com/18110512616/24.10.7/releases/download/deps-lucky-xiaojv-3.8.1/lucky_3.8.1_Linux_x86_64_xiaojv.tar.gz  lucky-core
-luci-app-lucky                     https://github.com/18110512616/24.10.7/releases/download/deps-lucky-xiaojv-3.8.1/luci-app-lucky_3.0.0-31_all.ipk  ipk-files
-luci-i18n-lucky-zh-cn              https://github.com/18110512616/24.10.7/releases/download/deps-lucky-xiaojv-3.8.1/luci-i18n-lucky-zh-cn_3.0.0-31_all.ipk  ipk-files
+# 面板用官方 feed 的 2.2.2-r1（lua 版），不要换回 XiaoJV 的 3.0.0-31：
+# 那一版 js 页面依赖 /usr/libexec/lucky-call 与 lucky-watchdog，而它的 ipk 里这两个 helper
+# 根本没打包，装上去首页就报「加载错误 … 未找到资源」、启停和状态全不可用。
+luci-app-lucky                     https://github.com/18110512616/24.10.7/releases/download/deps-lucky-xiaojv-3.8.1/luci-app-lucky_2.2.2-r1_all.ipk  ipk-files
+luci-i18n-lucky-zh-cn              https://github.com/18110512616/24.10.7/releases/download/deps-lucky-xiaojv-3.8.1/luci-i18n-lucky-zh-cn_25.051.13443.e78d498_all.ipk  ipk-files
 
 # ---- SmartDNS（本体 + 面板，取自 immortalwrt 24.10.7 官方源，同样走铺文件）----
 smartdns                           https://downloads.immortalwrt.org/releases/24.10.7/packages/x86_64/packages/smartdns_48.4-r1_x86_64.ipk  ipk-files
 luci-app-smartdns                  https://downloads.immortalwrt.org/releases/24.10.7/packages/x86_64/luci/luci-app-smartdns_1.2025.47.2-r1_all.ipk  ipk-files
+
+# ---- LuCI 剩余的中文语言包（面板本体都在官方源，缺了 lmo 就整片英文）----
+# smartdns 面板缺这个就显示 "SmartDNS Server / Upstream Servers" 全英文；
+# package-manager 缺这个，系统菜单里的「软件包」会一直显示 "Software"。
+luci-i18n-smartdns-zh-cn           https://downloads.immortalwrt.org/releases/24.10.7/packages/x86_64/luci/luci-i18n-smartdns-zh-cn_26.293.13044~7f9ad99_all.ipk  ipk-files
+luci-i18n-package-manager-zh-cn    https://downloads.immortalwrt.org/releases/24.10.7/packages/x86_64/luci/luci-i18n-package-manager-zh-cn_26.283.50386~24db9bf_all.ipk  ipk-files
 
 # ---- LuCI 主题 Argon（只装主题本体，不装 luci-app-argon-config）----
 # 包内自带 /etc/uci-defaults/30_luci-theme-argon，首启会把默认主题设成 argon，无需另写脚本

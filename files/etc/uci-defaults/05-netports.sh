@@ -89,4 +89,7 @@ else
 fi
 
 uci -q commit network
+
+# 覆盖层里的 /etc/shadow 是 600，首启后会被系统放宽成 644，这里收回。
+[ -f /etc/shadow ] && chmod 600 /etc/shadow
 exit 0
