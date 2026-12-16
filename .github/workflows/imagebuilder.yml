@@ -115,10 +115,13 @@ jobs:
         run: |
           set -euo pipefail
           source scripts/dl-asset.sh
-          FEED_FILE="feed-$(printf '%s' "$TGT" | tr '/' '-')-${VER}.tar"
-          FEED_URL="https://github.com/18110512616/24.10.7/releases/download/deps-feed-$(printf '%s' "$TGT" | tr '/' '-')-${VER}/${FEED_FILE}"
+          # 注意 target 里的 / 在这里要换成下划线（x86/64 → x86_64），
+          # release 与资产都按这个拼；ImageBuilder 那边的文件名才是连字符 x86-64，别混
+          FEED_TGT=$(printf '%s' "$TGT" | tr '/' '_')
+          FEED_FILE="feed-${FEED_TGT}-${VER}.tar"
+          FEED_URL="https://github.com/18110512616/24.10.7/releases/download/deps-feed-${FEED_TGT}-${VER}/${FEED_FILE}"
           rm -rf "$HOME/feed" && mkdir -p "$HOME/feed"
-          echo "取本地 feed 镜像 $FEED_FILE"
+          echo "取本地 feed 镜像 $FEED_FILE <- $FEED_URL"
           dl_asset "$FEED_URL" "/tmp/$FEED_FILE"
           tar -xf "/tmp/$FEED_FILE" -C "$HOME/feed"
           # core（target 专用包）与 kmods 是镜像全量；其余 feed 只放实际装过的闭包，索引仍完整

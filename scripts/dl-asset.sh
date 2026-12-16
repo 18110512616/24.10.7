@@ -15,9 +15,12 @@ dl_asset() {
       _repo=$(printf '%s' "$_url" | sed -E 's|https://github.com/([^/]+/[^/]+)/releases/download/.*|\1|')
       _tag=$(printf '%s' "$_url" | sed -E 's|.*/releases/download/([^/]+)/.*|\1|')
       _name=$(basename "$_url")
-      _aid=$(curl -fsSL -H "Authorization: Bearer $DL_TOKEN" \
-               "https://api.github.com/repos/$_repo/releases/tags/$_tag" \
-             | python3 -c 'import sys,json;d=json.load(sys.stdin);print(next(a["id"] for a in d["assets"] if a["name"]==sys.argv[1]))' "$_name")
+      _json=$(curl -fsSL -H "Authorization: Bearer $DL_TOKEN" \
+                "https://api.github.com/repos/$_repo/releases/tags/$_tag") \
+        || { echo "❌ 取 $_repo 的 tag=$_tag 失败（tag 名拼错、tag 不存在，或 token 无权限）"; return 1; }
+      _aid=$(printf '%s' "$_json" | python3 -c \
+               'import sys,json;d=json.load(sys.stdin);print(next(a["id"] for a in d["assets"] if a["name"]==sys.argv[1]))' "$_name" 2>/dev/null) \
+        || { echo "❌ tag=$_tag 里没有名为 $_name 的资产"; return 1; }
       echo "  -> API asset ${_repo} tag=${_tag} id=${_aid}"
       curl -fL --retry 3 -H "Authorization: Bearer $DL_TOKEN" \
            -H "Accept: application/octet-stream" -o "$_out" \
