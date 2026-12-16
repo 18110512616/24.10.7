@@ -7,9 +7,11 @@
 # CI 会把它们下载后并进本地仓库，然后照样写在这个文件里。
 
 # ---- LuCI 基础与中文 ----
-# 用 openssl 变体：ImageBuilder 默认包已含 libustream-openssl，换成 luci-ssl 会拉
-# libustream-mbedtls + px5g-mbedtls，两者提供同一个 libustream-ssl.so，必冲突。
-luci-ssl-openssl
+# 暂时不装 SSL 变体包：luci-ssl 会拉 libustream-mbedtls + px5g-mbedtls，和默认的
+# libustream-openssl 抢同一个 libustream-ssl.so 必冲突；而 luci-ssl-openssl 会拉
+# openssl-util，这一包目前让 ImageBuilder 自带的 opkg 在 package_install 阶段直接
+# Segmentation fault（连续三次复现，与第三方包无关）。先用默认的 http 面板，https 另议。
+# luci-ssl-openssl
 luci-i18n-base-zh-cn
 luci-i18n-firewall-zh-cn
 luci-app-firewall
