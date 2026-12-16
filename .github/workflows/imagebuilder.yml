@@ -222,20 +222,6 @@ jobs:
           [ -n "$(ls -A dist)" ] || { echo "❌ dist 里什么都没捞到"; exit 1; }
           rm -rf out
 
-      - name: 上传 artifact（只放小文件）
-        # 账号级 artifact 存储配额被撑爆过一次（单次固件 470 MB，几次就把配额吃满，
-        # 报错是 Failed to CreateArtifact: Artifact storage quota has been hit）。
-        # 所以固件本体改走 Release 资产（不进 artifact 配额），这里只留 manifest 和校验和。
-        uses: actions/upload-artifact@v4
-        continue-on-error: true
-        with:
-          name: image-${{ env.DISTRO }}-${{ env.VER }}
-          path: |
-            dist/*.manifest
-            dist/sha256sums*
-          if-no-files-found: warn
-          retention-days: 1
-
       - name: 发布到固定 Release（每次构建覆盖同名资产）
         env:
           GH_TOKEN: ${{ secrets.THIRD_PARTY_TOKEN || github.token }}
