@@ -17,11 +17,12 @@
 # ---- Lucky（XiaoJV 3.8.1，版本锁定，不要跟着上游升）----
 # 三个资产从 fanchmwrt 的私有 release 转存到本仓公开 release deps-lucky-xiaojv-3.8.1，CI 无需鉴权
 lucky                              https://github.com/18110512616/24.10.7/releases/download/deps-lucky-xiaojv-3.8.1/lucky_3.8.1_Linux_x86_64_xiaojv.tar.gz  lucky-core
-# 面板用官方 feed 的 2.2.2-r1（lua 版），不要换回 XiaoJV 的 3.0.0-31：
-# 那一版 js 页面依赖 /usr/libexec/lucky-call 与 lucky-watchdog，而它的 ipk 里这两个 helper
-# 根本没打包，装上去首页就报「加载错误 … 未找到资源」、启停和状态全不可用。
-luci-app-lucky                     https://github.com/18110512616/24.10.7/releases/download/deps-lucky-xiaojv-3.8.1/luci-app-lucky_2.2.2-r1_all.ipk  ipk-files
-luci-i18n-lucky-zh-cn              https://github.com/18110512616/24.10.7/releases/download/deps-lucky-xiaojv-3.8.1/luci-i18n-lucky-zh-cn_25.051.13443.e78d498_all.ipk  ipk-files
+# 面板用 XiaoJV 的 3.0.0-31（js 版）。它少打包了两个 helper —— /usr/libexec/lucky-call、
+# /usr/libexec/lucky-watchdog，以及 UCI 模板 /etc/config/lucky，这三样在 gdy666/luci-app-lucky
+# 仓库的 lucky 包里，已随 pkg/lucky/data 一起铺（见 README）。缺了它首页就报
+# 「加载错误 /usr/libexec/lucky-call status: 未找到资源」、状态和启停全灰。
+luci-app-lucky                     https://github.com/18110512616/24.10.7/releases/download/deps-lucky-xiaojv-3.8.1/luci-app-lucky_3.0.0-31_all.ipk  ipk-files
+luci-i18n-lucky-zh-cn              https://github.com/18110512616/24.10.7/releases/download/deps-lucky-xiaojv-3.8.1/luci-i18n-lucky-zh-cn_3.0.0-31_all.ipk  ipk-files
 
 # ---- SmartDNS（本体 + 面板，取自 immortalwrt 24.10.7 官方源，同样走铺文件）----
 smartdns                           https://downloads.immortalwrt.org/releases/24.10.7/packages/x86_64/packages/smartdns_48.4-r1_x86_64.ipk  ipk-files
