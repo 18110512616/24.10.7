@@ -1,0 +1,143 @@
+name: ImageBuilder 出包
+
+# 手动跑：Actions → 这个 workflow → Run workflow，按需改版本/目标/分区大小
+# 打 tag（v*）自动跑并按 tag 发 Release
+on:
+  workflow_dispatch:
+    inputs:
+      distro:
+        description: '底座：immortalwrt / openwrt'
+        type: choice
+        options: [immortalwrt, openwrt]
+        default: immortalwrt
+      version:
+        description: '版本号，如 24.10.7'
+        default: '24.10.7'
+      target:
+        description: 'target/subtarget，如 x86/64'
+        default: 'x86/64'
+      profile:
+        description: 'PROFILE（x86/64 用 generic；其他目标先看日志里的 make info）'
+        default: 'generic'
+      rootfs_partsize:
+        description: 'rootfs 分区大小（MB），留空用官方默认'
+        default: ''
+      extra_name:
+        description: '镜像文件名后缀，如 -n100'
+        default: ''
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+concurrency:
+  group: imagebuilder-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      DISTRO: ${{ inputs.distro || 'immortalwrt' }}
+      VER: ${{ inputs.version || '24.10.7' }}
+      TGT: ${{ inputs.target || 'x86/64' }}
+      PROFILE: ${{ inputs.profile || 'generic' }}
+      ROOTFS: ${{ inputs.rootfs_partsize }}
+      EXTRA: ${{ inputs.extra_name }}
+    steps:
+      - name: 取源码
+        uses: actions/checkout@v4
+
+      - name: 装依赖
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq zstd
+
+      - name: 缓存 ImageBuilder
+        uses: actions/cache@v4
+        with:
+          path: ~/ib-cache
+          key: ib-${{ env.DISTRO }}-${{ env.VER }}-${{ env.TGT }}-Linux-x86_64
+
+      - name: 下载并解包 ImageBuilder
+        run: |
+          set -euo pipefail
+          SUFFIX=$(printf '%s' "$TGT" | tr '/' '-')
+          FILE="${DISTRO}-imagebuilder-${VER}-${SUFFIX}.Linux-x86_64.tar.zst"
+          BASE="https://downloads.${DISTRO}.org/releases/${VER}/targets/${TGT}"
+          mkdir -p ~/ib-cache
+          if [ ! -f "$HOME/ib-cache/$FILE" ]; then
+            echo "下载 $BASE/$FILE"
+            curl -fL --retry 3 -o "$HOME/ib-cache/$FILE" "$BASE/$FILE"
+          else
+            echo "命中缓存 $FILE"
+          fi
+          # 校验完整性：官方 sha256sums 里必须能找到这个文件
+          curl -fsSL --retry 3 -o /tmp/sha256sums "$BASE/sha256sums"
+          EXPECT=$(grep -E "  ${FILE}\$| ${FILE}\$" /tmp/sha256sums | awk '{print $1}' | head -1)
+          [ -n "$EXPECT" ] || { echo "❌ sha256sums 里找不到 $FILE"; exit 1; }
+          ACTUAL=$(sha256sum "$HOME/ib-cache/$FILE" | awk '{print $1}')
+          [ "$EXPECT" = "$ACTUAL" ] || { echo "❌ sha256 校验失败"; exit 1; }
+          echo "✅ sha256 校验通过"
+
+      - name: 解包
+        run: |
+          set -euo pipefail
+          SUFFIX=$(printf '%s' "$TGT" | tr '/' '-')
+          FILE="${DISTRO}-imagebuilder-${VER}-${SUFFIX}.Linux-x86_64.tar.zst"
+          rm -rf "$HOME/ib"
+          mkdir -p "$HOME/ib"
+          tar --zstd -xf "$HOME/ib-cache/$FILE" -C "$HOME/ib"
+          ls "$HOME/ib"
+
+      - name: 列出可用 PROFILE
+        run: |
+          set -euo pipefail
+          IB=$(find "$HOME/ib" -maxdepth 1 -type d -name '*imagebuilder*' | head -1)
+          cd "$IB"
+          make info | sed -n '1,40p'
+
+      - name: 构建镜像
+        run: |
+          set -euo pipefail
+          IB=$(find "$HOME/ib" -maxdepth 1 -type d -name '*imagebuilder*' | head -1)
+          PKGS=$(sed -e 's/#.*//' -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' packages.txt | grep -v '^$' | paste -sd ' ' -)
+          echo "包清单: ${PKGS}"
+          cd "$IB"
+          make image \
+            PROFILE="$PROFILE" \
+            PACKAGES="$PKGS" \
+            FILES="$GITHUB_WORKSPACE/files" \
+            BIN_DIR="$GITHUB_WORKSPACE/out" \
+            ${ROOTFS:+ROOTFS_PARTSIZE=$ROOTFS} \
+            ${EXTRA:+EXTRA_IMAGE_NAME=$EXTRA}
+
+      - name: 整理产物
+        run: |
+          set -euo pipefail
+          SUFFIX=$(printf '%s' "$TGT" | tr '/' '-')
+          mkdir -p dist
+          cp -v out/targets/"$SUFFIX"/*.img.gz dist/ 2>/dev/null || true
+          cp -v out/targets/"$SUFFIX"/*.manifest dist/ 2>/dev/null || true
+          cp -v out/targets/"$SUFFIX"/sha256sums dist/ 2>/dev/null || true
+          ls -lh dist
+          rm -rf out
+
+      - name: 上传 artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: image-${{ env.DISTRO }}-${{ env.VER }}
+          path: dist/
+          if-no-files-found: error
+
+      - name: 发 Release（仅 tag 触发）
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          gh release create "${GITHUB_REF_NAME}" dist/* \
+            --title "${GITHUB_REF_NAME} ${DISTRO} ${VER}" \
+            --generate-notes

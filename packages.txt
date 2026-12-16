@@ -1,0 +1,20 @@
+# ImageBuilder 包清单
+#
+# 一行一个包名，`#` 后面是注释，空行忽略。
+# 前缀 `-` 表示从默认包里剔除，例如 `-dnsmasq dnsmasq-full` 是换成 full 版。
+# 记不住包名就先留空出一次包，镜像里会带 manifest，能查实际装了哪些。
+#
+# ---- LuCI 基础与中文 ----
+luci-ssl
+luci-i18n-base-zh-cn
+luci-i18n-firewall-zh-cn
+luci-app-firewall
+
+# ---- 常用排障工具 ----
+curl
+tcpdump
+openssh-sftp-server
+
+# ---- 换成 dnsmasq-full（需要按域名/按客户端做 DNS 分流时才有意义）----
+-dnsmasq
+dnsmasq-full
