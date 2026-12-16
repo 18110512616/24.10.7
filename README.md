@@ -7,9 +7,12 @@
 | 路径 | 作用 |
 |---|---|
 | `packages.txt` | 要装的包清单，一行一个；`-xxx` 表示从默认包里剔除 |
+| `thirdparty.txt` | 第三方包登记表（包名 + 直链 + 可选处理方式），CI 下载后并进本地包仓库 |
+| `pkg/<包名>/` | 现场打包用的元数据：`control` 与 `data/`，供只提供裸二进制/压缩包的第三方项目打成 ipk |
 | `files/` | 覆盖层，原样铺进镜像根目录（首启脚本、配置、主题资源都放这里） |
 | `.github/workflows/imagebuilder.yml` | CI：下载 ImageBuilder → 校验 sha256 → 构建 → 传 artifact / 打 tag 发 Release |
 | `scripts/build-local.sh` | 同一个流程的本地版，先在本机验包清单 |
+| `scripts/ipk-normalize.py` | gzip-tar 形式的 ipk 转标准 ar；`--index` 生成 Packages 索引；`--pack` 把 `pkg/` 打成 ipk |
 
 ## 在 CI 上出包
 
@@ -35,11 +38,17 @@ DISTRO=openwrt TGT=x86/64 PROFILE=generic ROOTFS=1024 ./scripts/build-local.sh
 
 ## 加包 / 改配置
 
-**加包**：写进 `packages.txt` 就行。注意几件事：
+**加包**：官方源里的写进 `packages.txt`；第三方包先在 `thirdparty.txt` 登记，再在 `packages.txt` 里照常写包名。注意几件事：
 
 - `-dnsmasq dnsmasq-full` 这种成对写法要一起进，先剔后装；
-- 如果包在第三方源里（自己的 ipk 仓），ImageBuilder 默认只认官方 `downloads.*.org` 的仓库，得先改 `repositories.conf` 或者把 ipk 塞进 `files/` 手动装；
+- 第三方 ipk 会被下载进 ImageBuilder 的本地包目录 `packages/`，同时**关掉该仓库的签名校验**（`option check_signature`）：本地仓库没有 usign 签名，不关的话 opkg 会整段拒绝、报 `Unknown package`；
+- 有的第三方 ipk 是「gzip 压缩的 tar」而不是标准 ar，直接塞进去有风险，`ipk-normalize.py` 会统一转成 ar；
+- 只发裸二进制、不发 ipk 的项目（例如 XiaoJV 版 Lucky），用 `pkg/<包名>/` 写 `control` 和 `data/`，在 `thirdparty.txt` 里把处理方式标成 `lucky-core` 一类的标记，CI 现场打成 ipk；
 - 包名拿不准就先不加，出一次包，从 `*.manifest` 里查实际名字。
+
+**换 Lucky 版本**：当前锁定 **XiaoJV 3.8.1**（`lucky_3.8.1_Linux_x86_64_xiaojv.tar.gz`，配 `luci-app-lucky` 3.0.0-31）。上游 gdy666 的 2.x 版本线不再使用；要升级就同时改 `thirdparty.txt` 三条直链、`pkg/lucky/control` 的 `Version`，以及 `luci-app-lucky`/语言包版本，别只改其中一处。
+
+**换 LuCI 的 SSL 变体要小心**：ImageBuilder 默认包已含 `libustream-openssl`，如果写 `luci-ssl`，它拉的是 `libustream-mbedtls` + `px5g-mbedtls`，和默认包抢同一个 `libustream-ssl.so`，必然 `check_data_file_clashes` 失败。用 `luci-ssl-openssl`。
 
 **改首启行为**：放 `files/etc/uci-defaults/*.sh`，首次开机执行一次后自动删除。示例见 `files/etc/uci-defaults/00-defaults.sh`（时区、主机名、NTP）。
 

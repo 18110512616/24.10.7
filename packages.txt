@@ -7,7 +7,9 @@
 # CI 会把它们下载后并进本地仓库，然后照样写在这个文件里。
 
 # ---- LuCI 基础与中文 ----
-luci-ssl
+# 用 openssl 变体：ImageBuilder 默认包已含 libustream-openssl，换成 luci-ssl 会拉
+# libustream-mbedtls + px5g-mbedtls，两者提供同一个 libustream-ssl.so，必冲突。
+luci-ssl-openssl
 luci-i18n-base-zh-cn
 luci-i18n-firewall-zh-cn
 luci-app-firewall
@@ -16,7 +18,7 @@ luci-app-firewall
 smartdns
 luci-app-smartdns
 
-# ---- Lucky（第三方，见 thirdparty.txt）----
+# ---- Lucky（第三方 XiaoJV 3.8.1，版本锁在 thirdparty.txt 里）----
 lucky
 luci-app-lucky
 luci-i18n-lucky-zh-cn

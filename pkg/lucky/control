@@ -1,0 +1,12 @@
+Package: lucky
+Version: 3.8.1
+Depends: libc
+Architecture: x86_64
+Section: net
+Priority: optional
+Maintainer: 18110512616
+SourceName: lucky-xiaojv
+License: Apache-2.0
+Installed-Size: 15360
+Description: Lucky 3.8.1 (XiaoJV build) reverse proxy / port forward daemon.
+ 核心二进制取自 XiaoJV 3.8.1 发布包，版本锁定不放宽；面板由 luci-app-lucky 提供。

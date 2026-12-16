@@ -11,6 +11,7 @@
 """
 import argparse
 import gzip
+import hashlib
 import io
 import os
 import sys
@@ -106,11 +107,68 @@ def control_of(path: str) -> str:
     raise SystemExit(f"❌ {path}: control 文件缺失")
 
 
+def _tar_gz(entries) -> bytes:
+    """entries: [(arcname, path_or_bytes, mode)] -> gzip 压缩的 tar"""
+    buf = io.BytesIO()
+    with tarfile.open(fileobj=buf, mode="w") as tf:
+        for arcname, src, mode in entries:
+            info = tarfile.TarInfo(arcname)
+            info.mode = mode
+            info.uid = info.gid = 0
+            info.uname = info.gname = "root"
+            info.mtime = 1700000000
+            if isinstance(src, bytes):
+                info.size = len(src)
+                tf.addfile(info, io.BytesIO(src))
+            elif src is None:          # 目录
+                info.type = tarfile.DIRTYPE
+                info.size = 0
+                tf.addfile(info)
+            else:
+                with open(src, "rb") as f:
+                    data = f.read()
+                info.size = len(data)
+                tf.addfile(info, io.BytesIO(data))
+    return gzip.compress(buf.getvalue(), 9)
+
+
+def make_ipk(meta_dir: str, out_path: str) -> None:
+    """把 meta_dir/control + meta_dir/data 打成标准 ar 格式 ipk。"""
+    ctl_path = os.path.join(meta_dir, "control")
+    data_dir = os.path.join(meta_dir, "data")
+    if not os.path.isfile(ctl_path):
+        raise SystemExit(f"❌ {meta_dir}: 缺少 control")
+    if not os.path.isdir(data_dir):
+        raise SystemExit(f"❌ {meta_dir}: 缺少 data/")
+
+    entries = []
+    for root, dirs, files in os.walk(data_dir):
+        dirs.sort()
+        rel = os.path.relpath(root, data_dir)
+        prefix = "" if rel == "." else rel
+        if prefix:
+            entries.append(("./" + prefix, None, 0o755))
+        for name in sorted(files):
+            full = os.path.join(root, name)
+            mode = 0o755 if os.access(full, os.X_OK) else 0o644
+            entries.append(("./" + os.path.join(prefix, name), full, mode))
+
+    members = {
+        "debian-binary": b"2.0\n",
+        "control.tar.gz": _tar_gz([("./control", ctl_path, 0o644)]),
+        "data.tar.gz": _tar_gz(entries),
+    }
+    with open(out_path, "wb") as f:
+        f.write(_write_ar(members))
+    print(f"✅ 打包 {out_path}（{os.path.getsize(out_path)} 字节，{len(entries)} 个条目）")
+
+
 def build_index(directory: str) -> None:
     fields = [
         "Package", "Version", "Depends", "Provides", "Conflicts", "Replaces",
         "Architecture", "Section", "Priority", "Installed-Size", "Maintainer",
         "Source", "SourceName", "License", "Description", "URL",
+        "Filename", "Size", "SHA256sum",
     ]
     stanzas = []
     for name in sorted(os.listdir(directory)):
@@ -130,6 +188,8 @@ def build_index(directory: str) -> None:
                 kv[cur] = v.strip()
         kv["Filename"] = name
         kv["Size"] = str(os.path.getsize(path))
+        with open(path, "rb") as f:
+            kv["SHA256sum"] = hashlib.sha256(f.read()).hexdigest()
         out = []
         for f in fields:
             if f in kv and kv[f] != "":
@@ -148,7 +208,14 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("paths", nargs="*", help="要规范化的 ipk 文件")
     ap.add_argument("--index", metavar="DIR", help="生成该目录的 Packages 索引")
+    ap.add_argument("--pack", metavar="DIR", help="把 DIR（含 control 与 data/）打成 ipk")
+    ap.add_argument("--out", metavar="FILE", help="配合 --pack 指定输出路径")
     args = ap.parse_args()
+    if args.pack:
+        if not args.out:
+            ap.error("--pack 需要同时给 --out FILE")
+        make_ipk(args.pack, args.out)
+        return
     if args.index:
         build_index(args.index)
         return

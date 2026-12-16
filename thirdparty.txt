@@ -1,15 +1,19 @@
-# 第三方包清单：包名 + 直链，一行一个
+# 第三方包清单：包名 + 直链（+ 可选处理方式），一行一个
 #
-# 这些包不在官方源里，CI 会下载 → 统一成 opkg 认的格式（有的第三方 ipk 是 gzip-tar）→
-# 塞进 ImageBuilder 的本地包目录 packages/ 并重建索引，然后就能像官方包一样写进 packages.txt。
+# 这些包不在官方源里，CI 会下载 → 统一成 opkg 认的标准 ar 归档（有的第三方 ipk 是 gzip-tar）
+# → 塞进 ImageBuilder 的本地包目录 packages/ 并重建索引，然后就能像官方包一样写进 packages.txt。
 #
-# 字段：包名  下载地址
+# 字段：包名  下载地址  [处理方式]
+#   处理方式省略 = 普通 ipk，原样规范化
+#   lucky-core   = XiaoJV 版只发 tar.gz 二进制，按仓库内 pkg/lucky 的 control + init 现场打成 ipk
+#
 # 换版本：改 URL 里的 tag 与文件名即可；架构后缀随目标平台变（这里是 x86_64）。
 #
-# ---- Lucky（gdy666）----
-lucky                              https://github.com/gdy666/luci-app-lucky/releases/download/v2.19.5/lucky_2.19.5_Openwrt_x86_64.ipk
-luci-app-lucky                     https://github.com/gdy666/luci-app-lucky/releases/download/v2.19.5/luci-app-lucky_2.2.2-r1_all.ipk
-luci-i18n-lucky-zh-cn              https://github.com/gdy666/luci-app-lucky/releases/download/v2.19.5/luci-i18n-lucky-zh-cn_25.051.13443.e78d498_all.ipk
+# ---- Lucky（XiaoJV 3.8.1，版本锁定，不要跟着上游升）----
+# 三个资产从 fanchmwrt 的私有 release 转存到本仓公开 release deps-lucky-xiaojv-3.8.1，CI 无需鉴权
+lucky                              https://github.com/18110512616/24.10.7/releases/download/deps-lucky-xiaojv-3.8.1/lucky_3.8.1_Linux_x86_64_xiaojv.tar.gz  lucky-core
+luci-app-lucky                     https://github.com/18110512616/24.10.7/releases/download/deps-lucky-xiaojv-3.8.1/luci-app-lucky_3.0.0-31_all.ipk
+luci-i18n-lucky-zh-cn              https://github.com/18110512616/24.10.7/releases/download/deps-lucky-xiaojv-3.8.1/luci-i18n-lucky-zh-cn_3.0.0-31_all.ipk
 
 # ---- NaiLink（自用 fork，daed-router）----
 daed-router                        https://github.com/18110512616/NaiLink/releases/download/openwrt-v0.6.97/daed-router-0.6.97-x86_64.ipk

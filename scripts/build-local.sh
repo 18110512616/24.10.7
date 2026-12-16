@@ -48,20 +48,38 @@ fi
 IB=$(find "$WORK" -maxdepth 1 -type d -name '*imagebuilder*' | head -1)
 
 echo "== 并入第三方包"
-mkdir -p "$IB/packages"
-while read -r name url; do
+mkdir -p "$IB/packages" /tmp/tp
+while read -r name url kind; do
   [ -n "${url:-}" ] || continue
-  out="$IB/packages/$(basename "$url")"
+  f="/tmp/tp/$(basename "$url")"
   echo "   $name <- $url"
   if [ -n "$DL_TOKEN" ]; then
-    curl -fL --retry 3 -H "Authorization: Bearer $DL_TOKEN" -o "$out" "$url"
+    curl -fL --retry 3 -H "Authorization: Bearer $DL_TOKEN" -o "$f" "$url"
   else
-    curl -fL --retry 3 -o "$out" "$url"
+    curl -fL --retry 3 -o "$f" "$url"
   fi
+  case "${kind:-ipk}" in
+    lucky-core)
+      rm -rf /tmp/luckypkg && cp -r "$ROOT/pkg/lucky" /tmp/luckypkg
+      mkdir -p /tmp/luckypkg/data/usr/bin
+      tar xzf "$f" -C /tmp/tp lucky
+      cp /tmp/tp/lucky /tmp/luckypkg/data/usr/bin/lucky
+      chmod 755 /tmp/luckypkg/data/usr/bin/lucky
+      python3 "$ROOT/scripts/ipk-normalize.py" --pack /tmp/luckypkg --out "$IB/packages/lucky_3.8.1_x86_64.ipk"
+      ;;
+    *)
+      cp "$f" "$IB/packages/$(basename "$f")"
+      ;;
+  esac
 done < <(sed -e 's/#.*//' "$ROOT/thirdparty.txt" | awk 'NF>=2')
 if compgen -G "$IB/packages/*.ipk" > /dev/null; then
   python3 "$ROOT/scripts/ipk-normalize.py" "$IB"/packages/*.ipk
+  # 本地仓库没有 usign 签名，关掉签名校验，否则 opkg 会整段拒绝 file:packages（表现为 Unknown package）
+  sed -i '/^option check_signature/d' "$IB/repositories.conf"
   python3 "$ROOT/scripts/ipk-normalize.py" --index "$IB/packages"
+  # 索引要比 ipk 新，避免 package_reload 重建成没签名的一份
+  sleep 1
+  touch "$IB/packages/Packages" "$IB/packages/Packages.gz"
 else
   echo "   第三方清单为空，跳过"
 fi

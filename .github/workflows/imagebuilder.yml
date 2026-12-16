@@ -98,21 +98,42 @@ jobs:
         run: |
           set -euo pipefail
           IB=$(find "$HOME/ib" -maxdepth 1 -type d -name '*imagebuilder*' | head -1)
-          mkdir -p "$IB/packages"
-          while read -r name url; do
+          mkdir -p "$IB/packages" /tmp/tp
+          while read -r name url kind; do
             [ -n "${url:-}" ] || continue
-            file="$IB/packages/$(basename "$url")"
+            f="/tmp/tp/$(basename "$url")"
             echo "下载 $name <- $url"
             if [ -n "${DL_TOKEN:-}" ]; then
-              curl -fL --retry 3 -H "Authorization: Bearer $DL_TOKEN" -o "$file" "$url"
+              curl -fL --retry 3 -H "Authorization: Bearer $DL_TOKEN" -o "$f" "$url"
             else
-              curl -fL --retry 3 -o "$file" "$url"
+              curl -fL --retry 3 -o "$f" "$url"
             fi
+            case "${kind:-ipk}" in
+              lucky-core)
+                # XiaoJV 版只发裸二进制（tar.gz），这里用仓库内 pkg/lucky 的 control + init 现场打成 ipk
+                rm -rf /tmp/luckypkg && cp -r pkg/lucky /tmp/luckypkg
+                mkdir -p /tmp/luckypkg/data/usr/bin
+                tar xzf "$f" -C /tmp/tp lucky
+                cp /tmp/tp/lucky /tmp/luckypkg/data/usr/bin/lucky
+                chmod 755 /tmp/luckypkg/data/usr/bin/lucky
+                python3 scripts/ipk-normalize.py --pack /tmp/luckypkg --out "$IB/packages/lucky_3.8.1_x86_64.ipk"
+                ;;
+              *)
+                cp "$f" "$IB/packages/$(basename "$f")"
+                ;;
+            esac
           done < <(sed -e 's/#.*//' thirdparty.txt | awk 'NF>=2')
-          # 统一成 opkg 认的格式，再重建本地仓库索引（ImageBuilder 的 repositories.conf 里已有 file:packages）
           if compgen -G "$IB/packages/*.ipk" > /dev/null; then
             python3 scripts/ipk-normalize.py "$IB"/packages/*.ipk
+            # 本地仓库是 CI 现场生成的，没有 usign 签名；留着 option check_signature 时 opkg 会
+            # 因为缺 Packages.sig 整段拒绝 file:packages，最终表现就是 Unknown package。
+            sed -i '/^option check_signature/d' "$IB/repositories.conf"
             python3 scripts/ipk-normalize.py --index "$IB/packages"
+            # 索引必须比 ipk 新，否则 ImageBuilder 的 package_reload 会自己重建一份（那份没签名）
+            sleep 1
+            touch "$IB/packages/Packages" "$IB/packages/Packages.gz"
+            echo "---- 本地仓库索引 ----"
+            cat "$IB/packages/Packages"
           else
             echo "第三方清单为空，跳过"
           fi
