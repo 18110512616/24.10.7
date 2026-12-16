@@ -13,6 +13,14 @@ if [ ! -x "$INIT" ]; then
 	exit 0
 fi
 
+# 先把 dae 的 eBPF 依赖的 TC 模块拉起来。
+# 缺 sch_ingress/act_bpf/cls_bpf 时，dae 的日志会停在 "Loading eBPF programs and maps into the kernel..."
+# 然后直接跳过 "Loaded eBPF programs and maps" 就打印 Ready（静默失败），
+# 现象是进程在跑、面板正常、但所有流量根本不进代理（连日志里都没有 outbound 记录）。
+for _m in sch_ingress sch_clsact act_bpf cls_bpf veth; do
+	modprobe "$_m" 2>/dev/null
+done
+
 uci -q set daed.main.enabled='1'
 uci -q commit daed
 
@@ -30,6 +38,9 @@ echo "daed: enabled=1（rc.d/S99 由 enable 保证，等 S99 自然启动，避�
 	# 必须日志里出现 Ready 才算内核/规则真的挂上。
 	if ! pgrep -f '/usr/bin/daed run' >/dev/null 2>&1; then
 		echo "daed: 自检失败，进程未起来（看 /var/log/daed/daed.log 或 Services > NaiLink 的兼容性检查）" >> "$LOG"
+	elif [ -f /var/log/daed/daed.log ] && ! tail -n 80 /var/log/daed/daed.log | grep -q 'Loaded eBPF programs and maps'; then
+		echo "daed: eBPF 未加载成功（log 缺 Loaded eBPF 行，通常是 TC 模块没上）；已尝试 modprobe 后重启 daed" >> "$LOG"
+		/etc/init.d/daed restart >/dev/null 2>&1
 	elif [ -f /var/log/daed/daed.log ] && tail -n 80 /var/log/daed/daed.log | grep -q 'msg=Ready'; then
 		echo "daed: 自检 ok，进程在跑且规则已加载进内核（log 出现 Ready）" >> "$LOG"
 	else
