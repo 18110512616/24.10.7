@@ -33,7 +33,7 @@ Actions → **ImageBuilder 出包** → Run workflow，四个参数：
 
 `build` job 只保留非 efi 的整盘镜像，ext4 变体、efi 变体、ImageBuilder 自带的两份 ISO、manifest、sha256sums 全部丢弃（主路由是 MBR + grub，efi 变体是 GPT 布局，SeaBIOS 下起不来）。发布前会清掉 Release 上除这两个以外的历史资产。
 
-中间用 artifact 在 `build` → `build_iso` 之间传 img.gz；最终 Release 里只有上面两个文件。
+构建与 ISO 封装放在**同一个 job** 里串行跑完，不经过 artifact：账号级 artifact 存储配额已被别的仓吃满，传 artifact 会直接报 `Artifact storage quota has been hit`。
 
 ## 在本地出包
 
