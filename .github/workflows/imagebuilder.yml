@@ -137,6 +137,102 @@ jobs:
             fi
           done
 
+      - name: 补齐 feed 缺失的 ipk（按依赖闭包从上游补）
+        run: |
+          set -euo pipefail
+          # feed 快照里的 ipk 只覆盖「历史上真装过」的闭包，索引却是全量的。
+          # 新加入 packages.txt 的包（例：2026-12-17 加的 sqlite3-cli）索引里有、文件没有，
+          # ImageBuilder 阶段就会 copy_file: No such file or directory 直接失败。
+          # 这里按 packages.txt 展开依赖闭包，只对「索引里有、本地缺文件」的包从上游补下，
+          # 其余仍走本地 file: 源，离线速度与可重复性不变。
+          python3 - "$HOME/feed" packages.txt "$VER" "$TGT" <<'PYTOPUP'
+          import os, sys, re, urllib.request
+
+          feed, pkgfile, ver, tgt = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4]
+          ARCH = tgt.replace('/', '_')
+          SEP = chr(10) * 2
+
+          def parse(path, dname):
+              index = {}
+              for b in open(path, encoding='utf-8', errors='ignore').read().split(SEP):
+                  if 'Package:' not in b:
+                      continue
+                  d = {}
+                  for line in b.split(chr(10)):
+                      k, sep, v = line.partition(':')
+                      if sep:
+                          d[k.strip()] = v.strip()
+                  name = d.get('Package')
+                  if not name:
+                      continue
+                  fn = os.path.basename(d.get('Filename', '') or '')
+                  raw = d.get('Depends', '') or ''
+                  deps = [x.split('=')[0].split(':')[0].strip()
+                          for x in re.split(r'\s*,\s*', raw) if x.strip()]
+                  index.setdefault(name, (dname, fn, deps))
+                  for pv in re.split(r'\s*,\s*', d.get('Provides', '') or ''):
+                      pv = pv.split('=')[0].strip()
+                      if pv:
+                          index.setdefault(pv, (dname, fn, deps))
+              return index
+
+          idx = {}
+          for d in sorted(os.listdir(feed)):
+              pf = os.path.join(feed, d, 'Packages')
+              if os.path.isfile(pf):
+                  idx.update(parse(pf, d))
+
+          want = [l.split('#')[0].strip() for l in open(pkgfile, encoding='utf-8')]
+          want = [w for w in want if w]
+          want_set = set(w.split('=')[0].strip() for w in want)
+
+          def dl(feeddir, fn, out):
+              # 上游目录布局（2026-12-17 实测）：
+              #   targets/<tgt>/packages/Packages        —— target 相关包，全平铺
+              #   packages/<ARCH>/packages/Packages      —— 架构通用包（sqlite3-cli 在这里）
+              # 目标包优先取 target 目录，其次架构目录
+              for u in (
+                  f"https://downloads.immortalwrt.org/releases/{ver}/targets/{tgt}/packages/{fn}",
+                  f"https://downloads.immortalwrt.org/releases/{ver}/packages/{ARCH}/packages/{fn}",
+                  f"https://downloads.immortalwrt.org/releases/packages-{ver}/{ARCH}/packages/{fn}",
+              ):
+                  try:
+                      req = urllib.request.Request(u, headers={'User-Agent': 'curl/8'})
+                      with urllib.request.urlopen(req, timeout=90) as r, open(out, 'wb') as f:
+                          f.write(r.read())
+                      print("  + " + fn + "  <- " + u.rsplit('/', 2)[-2] + "/")
+                      return True
+                  except Exception:
+                      continue
+              return False
+
+          seen, queue, got, bad = set(), list(want), [], []
+          while queue:
+              n = queue.pop(0)
+              if n in seen:
+                  continue
+              seen.add(n)
+              ent = idx.get(n)
+              if not ent:
+                  continue
+              pdir, fn, deps = ent
+              queue.extend(deps)
+              if not fn:
+                  continue
+              target = os.path.join(feed, os.path.basename(pdir), fn)
+              if os.path.exists(target):
+                  continue
+              if dl(os.path.basename(pdir), fn, target):
+                  got.append(fn)
+              elif n in want_set:
+                  bad.append(n + " (" + fn + ")")
+
+          print("依赖闭包 " + str(len(seen)) + " 个包名，补齐 " + str(len(got)) + " 个 ipk")
+          if bad:
+              print("❌ 直接请求的包在本地 feed 与上游都取不到: " + ", ".join(bad))
+              raise SystemExit(1)
+          PYTOPUP
+
       - name: 准备第三方覆盖层
         env:
           DL_TOKEN: ${{ secrets.THIRD_PARTY_TOKEN || github.token }}

@@ -106,6 +106,12 @@ wg-client-conf laptop     # 对应 network.wgpeer_laptop
 - **ISO 自启镜像**：IB 只出 `img.gz`。要做开机即装的 ISO，得另加一步封装（之前那套独立 action 可以复用）。
 - **内核模块类包**：能装，但必须是官方源里同版本发的（内核 magic 对得上）；自己编的 kmod 装不上。
 
+## 构建期注意：feed 缺 ipk 会自动补
+
+本地 feed 快照（`deps-feed-x86_64-24.10.7` 资产）里 **索引是全量的、ipk 只放历史装过的闭包**。后果是：往 `packages.txt` 里加一个以前没用过的包，索引能解析、文件却不存在，ImageBuilder 直接 `copy_file: … No such file or directory` 失败（2026-12-17 加 `sqlite3-cli` 就连挂两次）。
+
+现在 `imagebuilder.yml` 在「解包本地 feed」之后有一步 **补齐 feed 缺失的 ipk**：按 `packages.txt` 展开依赖闭包（含 `Provides` 虚拟包名），只对「索引里有、本地缺文件」的包从上游补下——顺序是 `targets/<tgt>/packages/<fn>` → `packages/<ARCH>/packages/<fn>` → `packages-<ver>/<ARCH>/packages/<fn>`。本地已有的文件不会被重复下载，离线确定性不变；直接请求的包两边都取不到才会让构建失败，避免悄悄产出残包。
+
 ## 预置的开箱状态
 
 `files/` 覆盖层把这些直接铺进镜像，刷完即用，不需要开机向导。
