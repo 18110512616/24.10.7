@@ -58,6 +58,7 @@ config server
 	option enabled '1'
 	option type 'https'
 	option ip 'https://223.5.5.5/dns-query'
+	option name 'cn'
 	option server_group 'cn'
 
 # 上游二：境外，自建 DNS（新机 138.2.114.220 上的 unbound，前面挂 stunnel 提供 DoT 853，
@@ -77,6 +78,7 @@ config server
 	option ip '138.2.114.220'
 	option port '853'
 	option host_name 'apt.3779393.xyz'
+	option name 'proxy'
 	option server_group 'out'
 	option exclude_default_group '1'
 
@@ -90,6 +92,7 @@ config server
 	option enabled '1'
 	option type 'https'
 	option ip 'https://1.1.1.1/dns-query'
+	option name 'CF'
 	option server_group 'out'
 	option exclude_default_group '1'
 
