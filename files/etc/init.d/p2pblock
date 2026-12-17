@@ -1,0 +1,64 @@
+#!/bin/sh /etc/rc.common
+# p2pblock —— 掐掉指定终端的 P2P 上行
+#
+# 背景：2026-12-17 在 192.168.1.161（vivo Y33e）上抓到 91 条 UDP 连接打向 80+ 个
+# 国内家宽地址，端口固定 8214，上行 2.3Mbps > 下行 1.1Mbps，报文都是 1184 字节满包。
+# 同一时刻该机的 TLS SNI 只有 amemv.com / douyinpic.com / ecombdapi.com / qishui.com，
+# 即抖音系 App 的 P2P 边缘分发：终端在 8214 上既监听又主动去连别的节点的随机端口。
+#
+# 为什么用 raw 优先级（关键）：
+#   fw4 的 forward 链里 `ct state established,related accept` 排在用户规则之前，
+#   用 /etc/config/firewall 加 rule 只能拦住新连接，已经建好的 UDP 会话会一直传
+#   （实测：uci 规则命中 400+ 包，但上行仍是 2.35Mbps）。
+#   raw(priority -300) 钩在 conntrack 之前，按五元组硬丢，老会话一起断。
+#
+# 双向都拦：出向 sport=8214 是它在给别人供片（要掐的就是这个），
+# 入向 dport=8214 是它从别人那里收片，一起断掉才能让 App 干脆回落到 CDN。
+#
+# 幂等：start 前先删表再重建；stop 直接删表。
+
+START=90
+STOP=10
+
+[ -f /lib/functions.sh ] && . /lib/functions.sh
+
+HOSTS=""
+
+_add_host() {
+	local h="$1"
+	case "$h" in
+		""|*[!0-9.]*) return 0 ;;
+	esac
+	HOSTS="$HOSTS $h"
+}
+
+start() {
+	[ -x /usr/sbin/nft ] || return 0
+	[ -f /etc/config/p2pblock ] || return 0
+
+	local enabled port rules host
+	config_load p2pblock
+	config_get_bool enabled p2p enabled 1
+	[ "$enabled" = "1" ] || return 0
+
+	config_get port p2p port 8214
+	config_list_foreach p2p host _add_host
+
+	HOSTS="$(echo "$HOSTS" | tr ' ' '\n' | sort -u | tr '\n' ' ')"
+	[ -z "$(echo "$HOSTS" | tr -d ' ')" ] && return 0
+
+	nft delete table inet p2pblock 2>/dev/null
+
+	rules=""
+	for host in $HOSTS; do
+		rules="${rules}		ip saddr $host udp sport $port counter drop comment \"block p2p upload $host\"
+		ip daddr $host udp dport $port counter drop comment \"block p2p download $host\"
+"
+	done
+
+	printf "table inet p2pblock {\n\tchain prerouting {\n\t\ttype filter hook prerouting priority raw; policy accept;\n${rules}\t}\n}\n" | nft -f -
+}
+
+stop() {
+	nft delete table inet p2pblock 2>/dev/null
+}

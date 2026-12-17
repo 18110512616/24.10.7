@@ -1,0 +1,6 @@
+config block 'p2p'
+	option enabled '1'
+	# 要掐 P2P 上行的终端 IP，可以写多个（list host）
+	list host '192.168.1.161'
+	# 这些终端用来跟别的节点互传数据的 UDP 端口（源端口和目的端口都拦）
+	option port '8214'
