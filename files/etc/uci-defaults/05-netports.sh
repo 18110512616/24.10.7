@@ -88,7 +88,12 @@ else
 	# 单网口形态没有 wg0，dae 挂 BPF 时找不到设备会直接起不来，所以这里把预置库删掉，
 	# 首启由 daed 自建空库，在面板里把 lan_interface 设成 br-lan 后再配节点/分流。
 	rm -f /etc/daed/wing.db
-	echo "netports: 单网口形态已删除预置 daed 库（lan_interface 含 wg0），首启自建库" >> "$LOG"
+	# 预置 geodata 是配合预置库的（gfw 分类只在 daed 自家 geodata 里，/usr/share/v2ray 没有）。
+	# 库删了就没有引用它的分流规则，留着反而多一份 28MB 状态，挪开让 daed 用系统自带数据。
+	if [ -d /etc/daed/geodata ] && [ ! -d /etc/daed/geodata.off ]; then
+		mv /etc/daed/geodata /etc/daed/geodata.off
+	fi
+	echo "netports: 单网口形态已删除预置 daed 库（lan_interface 含 wg0），首启自建库；geodata 挪为 geodata.off" >> "$LOG"
 
 	echo "netports: single port ${ONLY}, LAN=${LAN_IP_BYPASS} gw=${LAN_GW_BYPASS}, WAN off, wg0 disabled" >> "$LOG"
 fi

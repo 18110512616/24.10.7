@@ -27,7 +27,16 @@ done
 
 # 地理数据：覆盖层已预置 /etc/daed/geodata（含 data-<hash> 与 current 软链），
 # 首启不需要联网下载，避免「没网就起不来、起不来就没网」的鸡生蛋问题。
-[ -d /etc/daed/geodata ] && chmod 700 /etc/daed/geodata
+#
+# ⚠️ 权限必须是 700/600，否则 daed 直接 fatal "dae.Run: unsafe geodata receipt"
+# （2026-12-17 刷机实测：同一份字节完全相同的数据，主路由 600/700 正常，镜像铺下来
+#  变 644/755 就起不来；收紧后立刻 Ready）。所以要递归收紧，只 chmod 顶层目录不够。
+if [ -d /etc/daed/geodata ]; then
+	chmod 700 /etc/daed
+	chmod 700 /etc/daed/geodata
+	find /etc/daed/geodata -type d -exec chmod 700 {} + 2>/dev/null
+	find /etc/daed/geodata -type f -exec chmod 600 {} + 2>/dev/null
+fi
 
 uci -q set daed.main.enabled='1'
 uci -q commit daed
