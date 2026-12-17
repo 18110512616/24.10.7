@@ -121,9 +121,18 @@ return view.extend({
 			var bar = self.progressEl.firstChild;
 			bar.style.width = Math.max(0, Math.min(100, pct)) + '%';
 
-			if (s.state && s.state !== 'running' && self._polling) {
-				self._polling = false;
-				poll.remove();
+			// 状态超过 3 分钟没更新，认为任务已中断，停止轮询并提示
+			var stale = s.state === 'running' && s.updated &&
+				(Date.now() / 1000 - Number(s.updated)) > 180;
+			if (stale) {
+				self.statusEl.textContent += '\n（状态超过 3 分钟未更新，任务可能已中断，可重新点「升级」）';
+			}
+
+			if ((s.state && s.state !== 'running') || stale) {
+				if (self._polling) {
+					self._polling = false;
+					poll.remove();
+				}
 			}
 		});
 	}

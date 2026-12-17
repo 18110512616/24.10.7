@@ -15,6 +15,7 @@ case "$1" in
 			esac
 		done
 		printf '%s\n' "$args" > "$REQ"
+		/etc/init.d/fwupgrade stop >/dev/null 2>&1
 		/etc/init.d/fwupgrade start
 		echo "已提交后台升级任务${args:+（参数：$args）}"
 		;;

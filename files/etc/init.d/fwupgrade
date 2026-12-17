@@ -1,18 +1,21 @@
 #!/bin/sh /etc/rc.common
-# 后台执行固件在线升级（由 fwupgrade-ctl 或手工触发）
-# 手工用法：/etc/init.d/fwupgrade start
+# 后台执行一次固件在线升级（由 fwupgrade-ctl 触发）
+# 只跑一次：不要加 respawn，否则 procd 会在每次退出后立刻重启，
+# 导致 apply 被反复执行、页面状态永远停在"正在获取固件信息"。
 START=99
 STOP=01
 USE_PROCD=1
 
 start_service() {
 	local extra=""
-	[ -f /tmp/fwupgrade.req ] && extra="$(cat /tmp/fwupgrade.req 2>/dev/null)"
+	if [ -f /tmp/fwupgrade.req ]; then
+		extra="$(cat /tmp/fwupgrade.req 2>/dev/null)"
+		rm -f /tmp/fwupgrade.req
+	fi
 
 	procd_open_instance
 	procd_set_param command /usr/sbin/fwupgrade apply $extra
 	procd_set_param stdout 1
 	procd_set_param stderr 1
-	procd_set_param respawn 0
 	procd_close_instance
 }
