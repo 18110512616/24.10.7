@@ -1,0 +1,17 @@
+# WireGuard 客户端出口参数（域名入口，一份配置，所有客户端统一引用）
+#
+# Endpoint 固定写域名，不写公网 IP：PPPoE 重拨后出口 IPv4 会变，域名由 lucky 的
+# DDNS 同时维护 A / AAAA 记录，出口变了也不用重新发客户端配置。
+# 生成客户端配置：wg-client-conf phone|laptop
+#
+# 注意：LuCI 的「生成配置 / 二维码」按钮取的是 WAN 口当前公网 IP，重拨后即失效，
+# 不要用它发配置。
+
+config wgclient 'main'
+	option endpoint 'cn.3779393.xyz'
+	# 留空则自动取 network.wg0.listen_port
+	option port ''
+	option dns '192.168.9.1'
+	option allowed_ips '0.0.0.0/0'
+	option mtu '1280'
+	option keepalive '25'

@@ -84,6 +84,21 @@ Lucky 的 helper 脚本（`lucky-call`、`lucky-watchdog`、`luckyuci`）更直�
 
 **放静态配置**：`files/etc/config/xxx` 会被作为镜像默认配置铺进去；用户升级用 sysupgrade 时保不保留取决于 `keep.d`，IB 出来的镜像没有 `keep.d`，升级会保留用户现有配置。
 
+## WireGuard 客户端（域名入口）
+
+外网入口固定用域名 **`cn.3779393.xyz`**，客户端 `Endpoint` 一律 `cn.3779393.xyz:51820`，不写公网 IP。原因：PPPoE 重拨后出口 IPv4 会变（`114.103.97.17` → `223.242.172.35` 都发生过），而域名由 lucky 的 DDNS 同时维护 **A（v4）+ AAAA（v6）**，重拨后几分钟内自动跟上，客户端配置不用重发。
+
+参数集中在一个文件 `files/etc/config/wgclient`（域名、端口、DNS、AllowedIPs、MTU、keepalive），生成配置用镜像自带脚本：
+
+```sh
+wg-client-conf phone      # 对应 network.wgpeer_phone
+wg-client-conf laptop     # 对应 network.wgpeer_laptop
+```
+
+输出是可以直接粘进 WireGuard 客户端的完整配置：服务端公钥由 `network.wg0.private_key` 现算，客户端私钥与 `Address` 从 `network.wgpeer_<名字>` 取，端口留空则跟随 `network.wg0.listen_port`。
+
+**别用 LuCI 的「生成配置 / 二维码」按钮发配置**：`wireguard.js` 填的是 WAN 口当前公网 IP，重拨一次就失效，现象是客户端一直「等待握手」。要改域名只改 `wgclient.main.endpoint` 一处。
+
 ## 已知边界
 
 - **凭据随覆盖层直写**：本仓已转私有，`files/` 里直接带 root 密码哈希（`etc/shadow`）、WireGuard 私钥、PPPoE 账号密码、daed 面板凭据（`wing.db`）。这些都不写进 README。
@@ -112,6 +127,6 @@ Lucky 的 helper 脚本（`lucky-call`、`lucky-watchdog`、`luckyuci`）更直�
 | Lucky | 3.8.1，`-cd /etc/config/lucky.daji -ds` 读现成备份，`30-lucky.sh` 负责 enable + 自检 |
 | Lucky 面板 | XiaoJV 的 `luci-app-lucky 3.0.0-31`（js 版）。它的 js 靠 `/usr/libexec/lucky-call`、`/usr/libexec/lucky-watchdog` 拿状态，这两个 helper 和 UCI 模板 `/etc/config/lucky`（= gdy666/luci-app-lucky 仓库里 `lucky/files/luckyuci`）都不在 luci ipk 里，而是 `lucky` 主程序包的文件，已随 `pkg/lucky/data/` 一起铺。缺了就会报「加载错误 … 未找到资源」。3.8.1 的 `-help` 没有 `-adminCheck`，`lucky-call` 会自动退回 legacy 分支（靠 `-setconf`/`-baseConfInfo`）。另外 `/etc/config/lucky` 还是菜单注册的硬前提（controller 里 `access()` 判断），必须铺 |
 | 中文包 | `luci-i18n-base`、`firewall`、`lucky`、`smartdns`、`package-manager` 全在，缺 smartdns 的 lmo 会整片英文，缺 package-manager 的 lmo 菜单里「软件包」会显示 "Software" |
-| WireGuard | 多网口：`wg0 192.168.9.1/24`、UDP 51820、MTU 1280，两个对端的私钥/公钥已预置（现有客户端配置刷机后继续可用）；**单网口：整段停用**（删 wg0 与对端，避免抢 `192.168.9.0/24` 回程路由） |
+| WireGuard | 多网口：`wg0 192.168.9.1/24`、UDP 51820、MTU 1280，两个对端的私钥/公钥已预置（现有客户端配置刷机后继续可用）；客户端出口统一走域名 `cn.3779393.xyz:51820`，用 `wg-client-conf` 生成（见「WireGuard 客户端（域名入口）」一节）；**单网口：整段停用**（删 wg0 与对端，避免抢 `192.168.9.0/24` 回程路由） |
 
 判板口径是物理网口数（`ls /sys/class/net | grep -E '^eth[0-9]+$'`）：`≥2` 走主路由分支，`=1` 走旁路由分支，`0` 保留 `files/etc/config/network` 的兜底（LAN `192.168.1.10`）。

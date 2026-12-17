@@ -1,0 +1,79 @@
+#!/bin/sh
+# wg-client-conf —— 打印 wg0 客户端的完整 WireGuard 配置，Endpoint 统一用域名
+#
+# 用法：wg-client-conf phone        # 对应 network.wgpeer_phone
+#       wg-client-conf laptop       # 对应 network.wgpeer_laptop
+#
+# 为什么要这个脚本：LuCI 的「生成配置 / 二维码」按钮取的是 WAN 口当前公网 IP，
+# PPPoE 一重拨就过期，手机端又没法直接导入失效的旧 IP 配置。这里 Endpoint 从
+# /etc/config/wgclient 的域名取（该域名由 lucky 的 DDNS 同时维护 A / AAAA），
+# 出口 IP 变了不用重发配置。
+#
+# 参数来源：
+#   * 服务端公钥：由 network.wg0.private_key 现算（取不到才退回 public_key 字段）
+#   * 客户端私钥 / 地址：network.wgpeer_<名字>.private_key / allowed_ips
+#   * 域名、端口、DNS、AllowedIPs、MTU、keepalive：/etc/config/wgclient
+#
+# 调试时可换 wgclient 的配置目录：WGCONF_DIR=/tmp wg-client-conf phone
+# （network 始终读 /etc/config，端口留空时从 network.wg0.listen_port 取）
+
+CONFDIR="${WGCONF_DIR:-/etc/config}"
+
+ug() { uci -q -c "$CONFDIR" "$@"; }
+
+PEER="$1"
+if [ -z "$PEER" ]; then
+	echo "用法: wg-client-conf <peer>" >&2
+	echo "可用对端:" >&2
+	uci -q show network | grep -o 'network\.wgpeer_[a-z0-9_]*' | sed 's/network\.wgpeer_//' | sort -u | sed 's/^/  /' >&2
+	exit 1
+fi
+
+SEC="wgpeer_$PEER"
+PRIV=$(uci -q get network."$SEC".private_key)
+if [ -z "$PRIV" ]; then
+	echo "没有对端 $SEC，或者它没有 private_key（单网口镜像会把整段 wg 清掉）" >&2
+	exit 1
+fi
+
+SRV_PRIV=$(uci -q get network.wg0.private_key)
+SRV_PUB=""
+[ -n "$SRV_PRIV" ] && SRV_PUB=$(printf '%s' "$SRV_PRIV" | wg pubkey 2>/dev/null)
+[ -n "$SRV_PUB" ] || SRV_PUB=$(uci -q get network.wg0.public_key)
+if [ -z "$SRV_PUB" ]; then
+	echo "拿不到服务端公钥（wg 工具缺失且 network.wg0.public_key 为空）" >&2
+	exit 1
+fi
+
+ADDR=$(uci -q get network."$SEC".allowed_ips | awk '{print $1}')
+HOST=$(ug get wgclient.main.endpoint)
+PORT=$(ug get wgclient.main.port)
+[ -n "$PORT" ] || PORT=$(uci -q get network.wg0.listen_port)
+[ -n "$PORT" ] || PORT=51820
+DNS=$(ug get wgclient.main.dns)
+[ -n "$DNS" ] || DNS=192.168.9.1
+AIPS=$(ug get wgclient.main.allowed_ips)
+[ -n "$AIPS" ] || AIPS=0.0.0.0/0
+MTU=$(ug get wgclient.main.mtu)
+[ -n "$MTU" ] || MTU=1280
+KA=$(ug get wgclient.main.keepalive)
+[ -n "$KA" ] || KA=25
+
+if [ -z "$HOST" ]; then
+	echo "wgclient.main.endpoint 为空，先填域名（例：uci set wgclient.main.endpoint='cn.3779393.xyz'）" >&2
+	exit 1
+fi
+
+cat <<EOF
+[Interface]
+PrivateKey = $PRIV
+Address = $ADDR
+DNS = $DNS
+MTU = $MTU
+
+[Peer]
+PublicKey = $SRV_PUB
+AllowedIPs = $AIPS
+Endpoint = $HOST:$PORT
+PersistentKeepalive = $KA
+EOF
