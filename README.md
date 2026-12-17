@@ -99,6 +99,31 @@ wg-client-conf laptop     # 对应 network.wgpeer_laptop
 
 **别用 LuCI 的「生成配置 / 二维码」按钮发配置**：`wireguard.js` 填的是 WAN 口当前公网 IP，重拨一次就失效，现象是客户端一直「等待握手」。要改域名只改 `wgclient.main.endpoint` 一处。
 
+## 固件在线升级（fwupgrade）
+
+固件里内置 `/usr/sbin/fwupgrade`，从固定 Release `firmware-<版本>-x86-64` 拉镜像升级。
+
+```sh
+fwupgrade check            # 只看有没有新版
+fwupgrade apply            # 下载 + 校验 + 刷写
+fwupgrade apply --detach   # 后台跑，SSH/网页断开也不中断
+fwupgrade status           # 看进度状态
+```
+
+流程与保护：
+
+1. 读 `firmware.json`（构建号 / 大小 / sha256），与 `/etc/fwver` 比对
+2. 下载镜像 → `sha256sum` 比对 → `sysupgrade -T` 试算，任何一步不过直接中止
+3. `sysupgrade -b` 备份当前配置到 `/root/pre-upgrade-<时间>.tar.gz`
+4. `sysupgrade` 刷写并重启，`/etc/config` 与 `/etc/sysupgrade.conf` 里列的文件自动保留
+
+注意点：
+
+- **本仓是私有库**，路由上要放只读 PAT：`/etc/fwupgrade.conf`（`chmod 600`）写 `FW_TOKEN=github_pat_xxx`，脚本走 API 下载资产
+- **overlay 会被清空**：手工装进 overlay 的包升级后消失，只有打进镜像（`packages.txt` / `thirdparty.txt` / `files/`）的东西才会回来
+- **x86 整盘写入没有 A/B**：刷坏了只能靠 PVE 快照回滚或 `custom-installer-x86_64.iso` 重装，升级前先打快照
+- 构建时会把 `BUILD_ID / GIT_SHA / BUILD_TIME` 写进 `/etc/fwver`，用于版本比较
+
 ## 已知边界
 
 - **凭据随覆盖层直写**：本仓已转私有，`files/` 里直接带 root 密码哈希（`etc/shadow`）、WireGuard 私钥、PPPoE 账号密码、daed 面板凭据（原 `wing.db`，现已不再入库）。这些都不写进 README。

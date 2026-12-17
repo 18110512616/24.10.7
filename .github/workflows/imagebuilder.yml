@@ -327,6 +327,12 @@ jobs:
           rm -rf "$WR" && mkdir -p "$WR"
           [ -d "$GITHUB_WORKSPACE/overlay" ] && cp -a "$GITHUB_WORKSPACE/overlay/." "$WR/"
           cp -a "$GITHUB_WORKSPACE/files/." "$WR/"
+          # 写入构建标识，供 fwupgrade 判断"有没有新固件"
+          mkdir -p "$WR/etc"
+          printf 'BUILD_ID=run-%s\nGIT_SHA=%s\nBUILD_TIME=%s\nDISTRO=%s\nVER=%s\nTGT=%s\n' \
+            "$GITHUB_RUN_NUMBER" "$GITHUB_SHA" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+            "$DISTRO" "$VER" "$TGT" > "$WR/etc/fwver"
+          echo "构建标识："; cat "$WR/etc/fwver"
           echo "覆盖层文件数: $(find "$WR" -type f | wc -l)"
           # opkg 在 rootfs 里装上百个包时会随机 Segfault，怀疑是深递归耗尽默认 8MB 栈；
           # 把栈放开到无限制，子进程继承该限制。
@@ -355,6 +361,16 @@ jobs:
           fi
           echo "采用整盘镜像: $F"
           cp -v "$F" dist/
+          # 稳定资产名（不带运行号/版本前缀），供 fwupgrade 直接引用
+          STABLE="firmware-$(printf '%s' "$TGT" | tr '/' '-')${EXTRA:+$EXTRA}.img.gz"
+          cp -v "$F" "dist/$STABLE"
+          # 元数据：构建标识 + 大小 + sha256，fwupgrade 靠它判断是否有新版
+          SHA=$(sha256sum "$F" | cut -d' ' -f1)
+          SIZE=$(stat -c%s "$F")
+          printf '{\n  "build_id": "run-%s",\n  "git_sha": "%s",\n  "build_time": "%s",\n  "distro": "%s",\n  "version": "%s",\n  "target": "%s",\n  "image": "%s",\n  "size": %s,\n  "sha256": "%s"\n}\n' \
+            "$GITHUB_RUN_NUMBER" "$GITHUB_SHA" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+            "$DISTRO" "$VER" "$TGT" "$STABLE" "$SIZE" "$SHA" > dist/firmware.json
+          cat dist/firmware.json
           ls -lh dist
           rm -rf out
           [ -n "$(ls -A dist)" ] || { echo "❌ dist 里什么都没捞到"; exit 1; }
@@ -387,11 +403,11 @@ jobs:
           # 先清掉历史遗留的其他资产（旧的多格式 img.gz / IB 自带 ISO / manifest / sha256sums）
           gh release view "$TAG" --json assets --jq '.assets[].name' | while read -r a; do
             case "$a" in
-              *squashfs-combined.img.gz|custom-installer-x86_64.iso) ;;
+              *squashfs-combined.img.gz|custom-installer-x86_64.iso|firmware-*.img.gz|firmware.json) ;;
               *) echo "删除旧资产: $a"; gh release delete-asset "$TAG" "$a" -y ;;
             esac
           done
-          gh release upload "$TAG" dist/*.img.gz custom-installer-x86_64.iso --clobber
+          gh release upload "$TAG" dist/*.img.gz custom-installer-x86_64.iso dist/firmware.json --clobber
           echo "---- Release 资产 ----"
           gh release view "$TAG" --json assets --jq '.assets[] | "\(.name)  \(.size)"'
 
