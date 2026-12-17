@@ -98,7 +98,8 @@ Lucky 的 helper 脚本（`lucky-call`、`lucky-watchdog`、`luckyuci`）更直�
 | 项 | 行为 |
 |---|---|
 | LAN | 多网口：固定 `192.168.1.10`；**单网口：固定 `192.168.1.80`**、网关指向上级 `192.168.1.10`（旁路由/测试机形态） |
-| WAN | 多网口：最后一个 `ethN` 作 WAN 走 PPPoE（`ipv6=1`、keepalive 10）；单网口：不配 WAN、不拨号 |
+| WAN | 多网口：最后一个 `ethN` 作 WAN 走 PPPoE（`ipv6=auto`、keepalive 10）；单网口：不配 WAN、不拨号 |
+| IPv6 | `wan.ipv6` 必须是 **`auto`**（或不写）。`ppp.sh` 只在 `ipv6` 为空/`auto` 时才置 `autoipv6=1` 并把 `AUTOIPV6=1` 传给 pppd，`ppp6-up` 才会动态建 `wan_6`（`proto=dhcpv6`、挂 `@wan`）去拿全局地址和前缀。写成显式 `ipv6 '1'` 会跳过这段，只剩 IPv6CP 的 `fe80`，`odhcpd` 一直报 `No default route present`、LAN 侧 IPv6 失效。LAN 侧 `ip6assign=64`，`05-netports.sh` 同时把 `dhcp.lan.dhcpv6` 设成 `server` |
 | 主机名 / 时区 | `Router` / `CST-8` / `Asia/Shanghai`，`ttylogin=0` |
 | root 密码 | 预置在 `files/etc/shadow`（sha512 哈希，非明文），权限 600 |
 | 主题 | `luci-theme-argon 2.4.3`，不装 `luci-app-argon-config` |

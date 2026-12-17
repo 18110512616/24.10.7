@@ -111,7 +111,9 @@ if [ "$_WG_ON" = "1" ]; then
 	# wg0 并入 lan zone（幂等 add_list）。按 zone 名字找 lan，找不到才回退 @zone[0]。
 	_WG_LAN_ZONE=$(uci show firewall 2>/dev/null | sed -n "s/^firewall\.\([^.]*\)\.name='lan'$/\1/p" | head -1)
 	[ -n "$_WG_LAN_ZONE" ] || _WG_LAN_ZONE="@zone[0]"
-	uci -q add_list "firewall.$_WG_LAN_ZONE.network='wg0'"
+	# 注意：外层用双引号时内层单引号会作为字面进 value（变成 "'wg0'"），
+	# fw4 认不出接口名，wg0 静默留在 zone 外 → 隧道进来的流量被 forward policy drop。
+	uci -q add_list "firewall.$_WG_LAN_ZONE.network=wg0"
 
 	# WAN 侧入站放行 UDP 51820：wg0 挂 lan zone 只放行「隧道解封后的流量」，
 	# 握手包是从 pppoe-wan 进来的、按入口归 wan zone（input REJECT），

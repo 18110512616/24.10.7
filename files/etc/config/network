@@ -20,11 +20,16 @@ config interface 'lan'
 	option proto 'static'
 	option ipaddr '192.168.1.10'
 	option netmask '255.255.255.0'
-	option ip6assign '60'
+	option ip6assign '64'
 
+# ipv6 必须是 auto（或不写）：ppp.sh 里只有 ipv6 为空/auto 时才置 autoipv6=1，
+# 才会把 AUTOIPV6=1 传给 pppd，ppp6-up 才会动态建 wan_6（proto=dhcpv6、挂 @wan）。
+# 写成显式的 ipv6 '1' 反而跳过这段，只协商出 IPv6CP 的链路本地地址，
+# 拿不到全局 IPv6 和前缀，odhcpd 会一直报 "No default route present"。
 config interface 'wan'
 	option device 'eth1'
 	option proto 'dhcp'
+	option ipv6 'auto'
 
 # ---- WireGuard 回家隧道（服务端）----
 # 密钥沿用现网那套（从 192.168.1.10 的 /etc/config/network 只读抄下来），
