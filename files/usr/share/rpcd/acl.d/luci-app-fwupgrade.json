@@ -1,0 +1,15 @@
+{
+	"luci-app-fwupgrade": {
+		"description": "固件在线升级：调用 fwupgrade 检查与刷写",
+		"read": {
+			"ubus": {
+				"file": [ "exec" ]
+			}
+		},
+		"write": {
+			"ubus": {
+				"file": [ "exec" ]
+			}
+		}
+	}
+}

@@ -241,6 +241,17 @@ cmd_apply() {
 	return 0
 }
 
+cmd_json() {
+	_lb="$(local_build)"
+	if [ -f "$STATE_FILE" ]; then
+		_st="$(cat "$STATE_FILE")"
+	else
+		_st="{\"state\":\"idle\",\"percent\":0,\"message\":\"\",\"build\":\"\",\"updated\":0}"
+	fi
+	printf '{"local":"%s","local_time":"%s","state":%s}\n' \
+		"$(json_escape "$_lb")" "$(json_escape "$(local_field BUILD_TIME)")" "$_st"
+}
+
 cmd_status() {
 	if [ -f "$STATE_FILE" ]; then cat "$STATE_FILE"; echo; else echo "无状态记录"; fi
 	printf '本地固件：%s（版本 %s，构建时间 %s）\n' \
@@ -252,8 +263,9 @@ case "${1:-}" in
 	check) shift; cmd_check ;;
 	apply) shift; cmd_apply "$@" ;;
 	status) cmd_status ;;
+	json) cmd_json ;;
 	*)
-		echo "用法: fwupgrade {check|apply [--force] [--no-keep] [--detach]|status}"
+		echo "用法: fwupgrade {check|apply [--force] [--no-keep] [--detach]|status|json}"
 		exit 1
 		;;
 esac

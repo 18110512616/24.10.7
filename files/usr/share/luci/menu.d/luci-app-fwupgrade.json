@@ -1,0 +1,13 @@
+{
+	"admin/system/fwupgrade": {
+		"title": "固件升级",
+		"order": 60,
+		"action": {
+			"type": "view",
+			"path": "system/fwupgrade"
+		},
+		"depends": {
+			"acl": [ "luci-app-fwupgrade" ]
+		}
+	}
+}
