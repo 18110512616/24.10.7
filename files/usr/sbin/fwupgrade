@@ -3,7 +3,8 @@
 #
 # 用法：
 #   fwupgrade check                  只检查有没有新固件（不下载）
-#   fwupgrade apply [--force]        下载 + 校验 + 刷写（默认要求确有新版）
+#   fwupgrade apply [--force]        下载 + 校验 + 刷写（默认要求确有新版，默认保留配置）
+#   fwupgrade apply --no-keep        不保留配置：/etc/config 恢复为镜像默认值
 #   fwupgrade apply --detach         后台执行，SSH/网页断开也不中断（日志 /root/fwupgrade.log）
 #   fwupgrade status                 看当前状态
 #
@@ -138,18 +139,19 @@ cmd_check() {
 }
 
 cmd_apply() {
-	_force=0; _detach=0
+	_force=0; _detach=0; _nokeep=0
 	for a in "$@"; do
 		case "$a" in
 			--force) _force=1 ;;
 			--detach) _detach=1 ;;
+			--no-keep|-n) _nokeep=1 ;;
 		esac
 	done
 
 	if [ "$_detach" -eq 1 ]; then
 		log "后台执行升级，日志：$LOG_FILE"
 		# 子进程不再重定向到日志，log() 自己写文件，避免每行重复
-		( fwupgrade apply $([ "$_force" -eq 1 ] && echo --force) >/dev/null 2>&1 & )
+		( fwupgrade apply $([ "$_force" -eq 1 ] && echo --force) $([ "$_nokeep" -eq 1 ] && echo --no-keep) >/dev/null 2>&1 & )
 		return 0
 	fi
 
@@ -207,18 +209,27 @@ cmd_apply() {
 	fi
 	log "sysupgrade -T 通过"
 
-	write_state running 70 "正在备份当前配置…" "$REMOTE_BUILD"
-	_bak="/root/pre-upgrade-$(date +%Y%m%d-%H%M%S).tar.gz"
-	if sysupgrade -b "$_bak" >>"$LOG_FILE" 2>&1; then
-		log "配置已备份：$_bak"
+	if [ "$_nokeep" -eq 1 ]; then
+		write_state running 70 "不保留配置，跳过配置备份…" "$REMOTE_BUILD"
+		log "按「不保留配置」刷写，/etc/config 将回到镜像默认值"
 	else
-		log "⚠️ 配置备份失败，继续（sysupgrade 自身仍会做配置备份）"
+		write_state running 70 "正在备份当前配置…" "$REMOTE_BUILD"
+		_bak="/root/pre-upgrade-$(date +%Y%m%d-%H%M%S).tar.gz"
+		if sysupgrade -b "$_bak" >>"$LOG_FILE" 2>&1; then
+			log "配置已备份：$_bak"
+		else
+			log "⚠️ 配置备份失败，继续（sysupgrade 自身仍会做配置备份）"
+		fi
 	fi
 
 	write_state running 85 "正在写入固件，设备即将重启…" "$REMOTE_BUILD"
 	log "执行 sysupgrade，稍后重启"
 	sync
-	sysupgrade -q "$_img" >>"$LOG_FILE" 2>&1
+	if [ "$_nokeep" -eq 1 ]; then
+		sysupgrade -q -n "$_img" >>"$LOG_FILE" 2>&1
+	else
+		sysupgrade -q "$_img" >>"$LOG_FILE" 2>&1
+	fi
 	_rc=$?
 	if [ "$_rc" -ne 0 ]; then
 		log "❌ sysupgrade 返回 $_rc"
@@ -242,7 +253,7 @@ case "${1:-}" in
 	apply) shift; cmd_apply "$@" ;;
 	status) cmd_status ;;
 	*)
-		echo "用法: fwupgrade {check|apply [--force] [--detach]|status}"
+		echo "用法: fwupgrade {check|apply [--force] [--no-keep] [--detach]|status}"
 		exit 1
 		;;
 esac

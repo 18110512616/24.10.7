@@ -105,7 +105,8 @@ wg-client-conf laptop     # 对应 network.wgpeer_laptop
 
 ```sh
 fwupgrade check            # 只看有没有新版
-fwupgrade apply            # 下载 + 校验 + 刷写
+fwupgrade apply            # 下载 + 校验 + 刷写（保留配置）
+fwupgrade apply --no-keep  # 不保留配置，/etc/config 回到镜像默认值
 fwupgrade apply --detach   # 后台跑，SSH/网页断开也不中断
 fwupgrade status           # 看进度状态
 ```
@@ -123,6 +124,7 @@ fwupgrade status           # 看进度状态
 - **overlay 会被清空**：手工装进 overlay 的包升级后消失，只有打进镜像（`packages.txt` / `thirdparty.txt` / `files/`）的东西才会回来
 - **x86 整盘写入没有 A/B**：刷坏了只能靠 PVE 快照回滚或 `custom-installer-x86_64.iso` 重装，升级前先打快照
 - 构建时会把 `BUILD_ID / GIT_SHA / BUILD_TIME` 写进 `/etc/fwver`，用于版本比较
+- `--no-keep` 走 `sysupgrade -n`，配置全清，首启 `uci-defaults` 会重新按网口数量决定 LAN/WAN 角色（单网口落 `.80` 旁路由形态、多网口落 `.10` 主路由形态并配 PPPoE）
 
 ## 已知边界
 
