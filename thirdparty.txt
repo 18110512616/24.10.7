@@ -31,9 +31,14 @@ luci-i18n-lucky-zh-cn              https://github.com/18110512616/24.10.7/releas
 # 注意：GitHub 上传时会把资产名里的 ~ 规范成 .，下面这条按资产实际名写
 luci-i18n-package-manager-zh-cn    https://github.com/18110512616/24.10.7/releases/download/deps-immortalwrt-24.10.7/luci-i18n-package-manager-zh-cn_26.283.50386.24db9bf_all.ipk  ipk-files
 
-# ---- LuCI 主题 Argon（只装主题本体，不装 luci-app-argon-config）----
-# 包内自带 /etc/uci-defaults/30_luci-theme-argon，首启会把默认主题设成 argon，无需另写脚本
-luci-theme-argon                   https://github.com/18110512616/24.10.7/releases/download/deps-immortalwrt-24.10.7/luci-theme-argon_2.4.3-r20250722_all.ipk  ipk-files
+# ---- LuCI 主题：MaoFan（猫点饭）1.3.0 ----
+# 2026-12-17 从 Argon 换成 MaoFan（huladabang/luci-theme-maofan v1.3.0，官方说支持 23.05/24.10/25.12+）。
+# 只装主题本体，不带 luci-app-maofan（仪表盘）与 maofan-data（采集器）：主题依赖只有 luci-base，
+# 另两个会拉 ucode-mod-* 并起后台采集进程，需要时再加。
+# 注意：包里的 /etc/uci-defaults/30-luci-theme-maofan 只「注册」不「激活」（保留用户当前选择），
+# 默认主题由 files/etc/uci-defaults/35-maofan-theme.sh 显式切过去。
+# 上游为公开仓，这里仍转存到本仓 release deps-maofan-1.3.0，避免上游删档影响构建。
+luci-theme-maofan                  https://github.com/18110512616/24.10.7/releases/download/deps-maofan-1.3.0/luci-theme-maofan_1.3.0-r1_all.ipk  ipk-files
 
 # ---- NaiLink（自用 fork，daed-router；它要的 kmod 与 geo 数据仍在 packages.txt 走 opkg）----
 # 两个 ipk 已从 NaiLink 的 openwrt-v0.6.97 转存到本仓 release deps-daed-router-0.6.97，
