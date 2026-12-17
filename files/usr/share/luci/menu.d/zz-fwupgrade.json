@@ -1,0 +1,13 @@
+{
+	"admin/system/flash": {
+		"title": "Backup / Flash Firmware",
+		"order": 70,
+		"action": {
+			"type": "view",
+			"path": "system/flash-online"
+		},
+		"depends": {
+			"acl": [ "luci-mod-system-flash" ]
+		}
+	}
+}
