@@ -3,7 +3,7 @@
 # 一行一个包名，`#` 后面是注释，空行忽略。
 # 前缀 `-` 表示从默认包里剔除，例如 `-dnsmasq dnsmasq-full` 是换成 full 版。
 #
-# 这里只写走 opkg 安装的包（官方源里的）。Lucky / SmartDNS / daed-router 及其面板
+# 这里只写走 opkg 安装的包（官方源里的）。Lucky / daed-router 及其面板
 # 都登记在 thirdparty.txt，由 CI 解包铺进文件覆盖层，不占这个清单。
 #
 # 为什么这么分：ImageBuilder 自带的 opkg 在这台 runner 上装到几十个包之后会稳定
@@ -49,4 +49,4 @@ ppp-mod-pppoe
 kmod-wireguard
 wireguard-tools
 luci-proto-wireguard
-sqlite3-cli          # daed 分流巡检脚本用它读写 wing.db
+sqlite3-cli          # 手动查/改 daed 的 wing.db（巡检脚本已下线，保留此包便于运维）

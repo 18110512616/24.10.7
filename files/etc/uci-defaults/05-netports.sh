@@ -61,7 +61,8 @@ if [ "$CNT" -ge 2 ]; then
 
 	echo "netports: ${CNT} ports, LAN=eth$(printf '%s\n' "$ETH" | sed '$d' | tr '\n' ' ' | sed 's/ $//;s/ /,eth/g'), WAN=${WAN_DEV} (PPPoE)" >> "$LOG"
 
-	# 主路由形态：单网口版 daed 库用不上，删掉免得占位
+	# 主路由形态：覆盖层只铺一份多网口版 daed 库（/etc/daed/wing.db）；
+	# 早年的单网口版 wing.db-single 已不再入库，这里只做历史残留清理。
 	rm -f /etc/daed/wing.db-single
 else
 	ONLY="eth$(printf '%s\n' "$ETH" | head -n 1)"
@@ -83,22 +84,19 @@ else
 		uci -q delete "network.$_peer"
 	done
 
-	# daed 库里 lan_interface 写的是 "br-lan,wg0"（多网口主路由形态），
-	# 单网口没有 wg0，dae 挂 BPF 时找不到设备会起不来，这里换成单网口版库。
-	if [ -f /etc/daed/wing.db-single ]; then
-		cp -f /etc/daed/wing.db-single /etc/daed/wing.db
-		chmod 600 /etc/daed/wing.db
-		echo "netports: daed 库切换为单网口版（lan_interface=br-lan）" >> "$LOG"
-	fi
+	# daed 预置库是按多网口主路由形态做的（configs.global 里 lan_interface="br-lan,wg0"）。
+	# 单网口形态没有 wg0，dae 挂 BPF 时找不到设备会直接起不来，所以这里把预置库删掉，
+	# 首启由 daed 自建空库，在面板里把 lan_interface 设成 br-lan 后再配节点/分流。
+	rm -f /etc/daed/wing.db
+	echo "netports: 单网口形态已删除预置 daed 库（lan_interface 含 wg0），首启自建库" >> "$LOG"
 
 	echo "netports: single port ${ONLY}, LAN=${LAN_IP_BYPASS} gw=${LAN_GW_BYPASS}, WAN off, wg0 disabled" >> "$LOG"
 fi
 
 uci -q commit network
 
-# LAN 侧 DHCPv6 服务：镜像默认可能是 disabled，只留 SLAAC 时 Windows 等设备拿不到地址。
-uci -q set dhcp.lan.dhcpv6='server'
-uci -q commit dhcp
+# DHCP/DNS 已静态固化（files/etc/config/dhcp，与主路由现网一致：dhcpv6=disabled + ra=server
+# + ra_slaac，客户端走 SLAAC 拿 IPv6）。这里不再覆盖 dhcpv6，否则每次刷机都把现网值改掉。
 
 # 覆盖层里的 /etc/shadow 是 600，首启后会被系统放宽成 644，这里收回。
 [ -f /etc/shadow ] && chmod 600 /etc/shadow

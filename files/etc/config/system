@@ -1,4 +1,3 @@
-# 主机名 Router；时区 +8；NTP 用国内源。直接铺文件，不经过首启脚本。
 
 config system
 	option hostname 'Router'
@@ -8,8 +7,16 @@ config system
 	option log_size '64'
 
 config timeserver 'ntp'
-	list server 'ntp.aliyun.com'
-	list server 'cn.ntp.org.cn'
-	list server 'ntp.tencent.com'
 	option enabled '1'
 	option use_dhcp '0'
+	list server 'ntp.tencent.com'
+	list server 'ntp1.aliyun.com'
+	list server 'ntp.ntsc.ac.cn'
+	list server 'cn.ntp.org.cn'
+
+config imm_init
+	option lang '1'
+	option packet_steering '1'
+	option system_chn '1'
+	option opkg_mirror 'https://mirrors.vsean.net/openwrt'
+

@@ -2,10 +2,11 @@
 # 明文 DNS 劫持：把客户端手写的外部 53 查询（v4 和 v6）拉回本机 dnsmasq
 #
 # 为什么劫到 dnsmasq:53 而不是解析引擎自己的端口：
-#   SmartDNS 的 6053 只绑 lo（bind_device lo，不对外），且只有 v4 socket；
-#   主路由又给 LAN 下发 v6 DNS。把 53 直接 redirect 到 6053 会让 v6 查询打到不存在的 socket，
-#   整段 v6 DNS 不通。dnsmasq 同时听 v4/v6（每个本地地址都有 53），上游统一 127.0.0.1#6053 →
-#   最终仍进 smartdns 的 cn / out 两组上游分流，v4/v6 结果等价。
+#   daed 的 DNS 没有对外监听端口（0.6.97 实测：库里 dns 只是配置，进程不开 socket），
+#   解析靠它自己在 datapath 里嗅探；主路由又给 LAN 下发 v6 DNS，直接指定某个端口行不通。
+#   dnsmasq 同时听 v4/v6（每个本地地址都有 53），所以统一劫回 dnsmasq:53。
+#   2026-12-17 起 smartdns 已彻底移除（6053 不复存在），dnsmasq 单上游走阿里 223.5.5.5 明文；
+#   境外域名的干净解析由 daed 库里的 dns（阿里 853 + 自建 853）在嗅探路径上完成。
 #
 # 2026-12-11 实测（主路由）：
 #   * v4 `redirect to :53`：临时 output 链验证 2 个包被重定向后由 dnsmasq 正常应答。
@@ -40,7 +41,7 @@ start() {
 	nft add rule inet "$TABLE" prerouting ip daddr 172.16.0.0/12 return
 	nft add rule inet "$TABLE" prerouting ip6 daddr fc00::/7 return
 	nft add rule inet "$TABLE" prerouting ip6 daddr fe80::/10 return
-	# 客户端手写的外部明文 DNS → 本机 dnsmasq:53（再由 dnsmasq 转 smartdns 的 853）
+	# 客户端手写的外部明文 DNS → 本机 dnsmasq:53（上游 223.5.5.5 明文）
 	nft add rule inet "$TABLE" prerouting \
 		meta nfproto ipv4 udp dport 53 counter redirect to :53 comment '"DNS HIJACK v4 udp"'
 	nft add rule inet "$TABLE" prerouting \

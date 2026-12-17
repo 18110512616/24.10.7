@@ -24,16 +24,11 @@ lucky                              https://github.com/18110512616/24.10.7/releas
 luci-app-lucky                     https://github.com/18110512616/24.10.7/releases/download/deps-lucky-xiaojv-3.8.1/luci-app-lucky_3.0.0-31_all.ipk  ipk-files
 luci-i18n-lucky-zh-cn              https://github.com/18110512616/24.10.7/releases/download/deps-lucky-xiaojv-3.8.1/luci-i18n-lucky-zh-cn_3.0.0-31_all.ipk  ipk-files
 
-# ---- SmartDNS（本体 + 面板 + 中文包，已从 immortalwrt 官方源转存到本仓 release deps-immortalwrt-24.10.7）----
-# 铺文件机制不变（ipk-to-overlay.py 解包进覆盖层），只是下载地址指向本仓，构建不访问外网。
-smartdns                           https://github.com/18110512616/24.10.7/releases/download/deps-immortalwrt-24.10.7/smartdns_48.4-r1_x86_64.ipk  ipk-files
-luci-app-smartdns                  https://github.com/18110512616/24.10.7/releases/download/deps-immortalwrt-24.10.7/luci-app-smartdns_1.2025.47.2-r1_all.ipk  ipk-files
+# ---- SmartDNS：2026-12-17 彻底移除（本体 + 面板 + 中文包都不再安装，DNS 交给 daed 自己的 dns 配置 + dnsmasq 直连阿里）----
 
 # ---- LuCI 剩余的中文语言包（面板本体都在官方源，缺了 lmo 就整片英文）----
-# smartdns 面板缺这个就显示 "SmartDNS Server / Upstream Servers" 全英文；
 # package-manager 缺这个，系统菜单里的「软件包」会一直显示 "Software"。
-# 注意：GitHub 上传时会把资产名里的 ~ 规范成 .，下面两条按资产实际名写
-luci-i18n-smartdns-zh-cn           https://github.com/18110512616/24.10.7/releases/download/deps-immortalwrt-24.10.7/luci-i18n-smartdns-zh-cn_26.293.13044.7f9ad99_all.ipk  ipk-files
+# 注意：GitHub 上传时会把资产名里的 ~ 规范成 .，下面这条按资产实际名写
 luci-i18n-package-manager-zh-cn    https://github.com/18110512616/24.10.7/releases/download/deps-immortalwrt-24.10.7/luci-i18n-package-manager-zh-cn_26.283.50386.24db9bf_all.ipk  ipk-files
 
 # ---- LuCI 主题 Argon（只装主题本体，不装 luci-app-argon-config）----

@@ -21,6 +21,14 @@ for _m in sch_ingress sch_clsact act_bpf cls_bpf veth; do
 	modprobe "$_m" 2>/dev/null
 done
 
+# 预置库：覆盖层铺 /etc/daed/wing.db（gfw 分流 v30 + 阿里/自建 DoT 的 dns v8 + 节点/分组），
+# 权限按现场收回 600。单网口形态下 05-netports.sh 会先把这个库删掉（没有 wg0）。
+[ -f /etc/daed/wing.db ] && chmod 600 /etc/daed/wing.db
+
+# 地理数据：覆盖层已预置 /etc/daed/geodata（含 data-<hash> 与 current 软链），
+# 首启不需要联网下载，避免「没网就起不来、起不来就没网」的鸡生蛋问题。
+[ -d /etc/daed/geodata ] && chmod 700 /etc/daed/geodata
+
 uci -q set daed.main.enabled='1'
 uci -q commit daed
 

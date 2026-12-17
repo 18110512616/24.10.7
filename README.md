@@ -49,7 +49,7 @@ DISTRO=openwrt TGT=x86/64 PROFILE=generic ROOTFS=1024 ./scripts/build-local.sh
 **依赖来源（只认本仓）**：`thirdparty.txt` 里所有直链都指向**本仓 release**，构建过程不访问任何外部站点 ——
 `deps-lucky-xiaojv-3.8.1`（lucky 二进制 + `luci-app-lucky` 3.0.0-31 + 中文包）、
 `deps-daed-router-0.6.97`（daed-router 与面板，原在 NaiLink 仓，已转存）、
-`deps-immortalwrt-24.10.7`（smartdns 本体与面板、smartdns/package-manager 中文包、argon 主题，原在官方源，已转存）。
+`deps-immortalwrt-24.10.7`（argon 主题等；smartdns 本体/面板/中文包原也登记在这里，2026-12-17 随 smartdns 下线一起从 `thirdparty.txt` 摘除，release 里的资产没删）。
 Lucky 的 helper 脚本（`lucky-call`、`lucky-watchdog`、`luckyuci`）更直接放在 `pkg/lucky/data/` 与 `files/etc/config/lucky`，连 release 都不查。
 本仓是私有库，`github.com/.../releases/download/...` 的 web 路径恒 404，CI 的 `dl_asset()` 会自动解析 tag → 走 API `releases/assets/<id>` + `Accept: application/octet-stream` 取文件；新增条目只要保证 URL 里的文件名与该资产名逐字一致即可。
 注意 GitHub 上传资产时会把名字里的 `~` 规范成 `.`，带 `~` 版本号的包（如两个中文语言包）要按资产实际名写。
@@ -80,7 +80,7 @@ Lucky 的 helper 脚本（`lucky-call`、`lucky-watchdog`、`luckyuci`）更直�
 
 **换 LuCI 的 SSL 变体要小心**：ImageBuilder 默认包已含 `libustream-openssl`，如果写 `luci-ssl`，它拉的是 `libustream-mbedtls` + `px5g-mbedtls`，和默认包抢同一个 `libustream-ssl.so`，必然 `check_data_file_clashes` 失败。用 `luci-ssl-openssl`。
 
-**改首启行为**：放 `files/etc/uci-defaults/*.sh`，**按文件名排序执行**，首次开机各跑一次后自动删除。当前顺序：`05-netports.sh`（网口角色/PPPoE/LAN 地址）→ `20-smartdns.sh` → `30-lucky.sh` → `40-daed.sh` → `50-wg.sh`。新脚本要按数字前缀插进这条链，注意它跑在 `boot`(START=10) 里、早于 `network`(START=20)，所以别在里面起依赖网络的进程。
+**改首启行为**：放 `files/etc/uci-defaults/*.sh`，**按文件名排序执行**，首次开机各跑一次后自动删除。当前顺序：`05-netports.sh`（网口角色/PPPoE/LAN 地址）→ `30-lucky.sh` → `40-daed.sh` → `50-wg.sh`（原 `20-smartdns.sh` 随 smartdns 下线在 2026-12-17 删除）。新脚本要按数字前缀插进这条链，注意它跑在 `boot`(START=10) 里、早于 `network`(START=20)，所以别在里面起依赖网络的进程。
 
 **放静态配置**：`files/etc/config/xxx` 会被作为镜像默认配置铺进去；用户升级用 sysupgrade 时保不保留取决于 `keep.d`，IB 出来的镜像没有 `keep.d`，升级会保留用户现有配置。
 
@@ -101,7 +101,7 @@ wg-client-conf laptop     # 对应 network.wgpeer_laptop
 
 ## 已知边界
 
-- **凭据随覆盖层直写**：本仓已转私有，`files/` 里直接带 root 密码哈希（`etc/shadow`）、WireGuard 私钥、PPPoE 账号密码、daed 面板凭据（`wing.db`）。这些都不写进 README。
+- **凭据随覆盖层直写**：本仓已转私有，`files/` 里直接带 root 密码哈希（`etc/shadow`）、WireGuard 私钥、PPPoE 账号密码、daed 面板凭据（原 `wing.db`，现已不再入库）。这些都不写进 README。
 - **rootfs 分区**：x86 官方默认够装常规 LuCI 套件；要塞一堆第三方包就要 `rootfs_partsize` 调大。
 - **ISO 自启镜像**：IB 只出 `img.gz`。要做开机即装的 ISO，得另加一步封装（之前那套独立 action 可以复用）。
 - **内核模块类包**：能装，但必须是官方源里同版本发的（内核 magic 对得上）；自己编的 kmod 装不上。
@@ -110,25 +110,30 @@ wg-client-conf laptop     # 对应 network.wgpeer_laptop
 
 `files/` 覆盖层把这些直接铺进镜像，刷完即用，不需要开机向导。
 
+**2026-12-17 起：覆盖层 = 主路由现网快照**。配置类文件（`dhcp`、`firewall`、`system`、`daed`、`lucky`、`network`）与 daed 库、geodata 都是从那台 `192.168.1.10` 上现读下来落库的，目标是「刷完开机就是这个样子」，不用再点面板配一遍。网口角色（LAN/WAN 是哪个 eth）仍由 `05-netports.sh` 按实际网口数决定，其余全部静态。
+
 | 项 | 行为 |
 |---|---|
 | LAN | 多网口：固定 `192.168.1.10`；**单网口：固定 `192.168.1.80`**、网关指向上级 `192.168.1.10`（旁路由/测试机形态） |
 | WAN | 多网口：最后一个 `ethN` 作 WAN 走 PPPoE（`ipv6=auto`、keepalive 10）；单网口：不配 WAN、不拨号 |
-| IPv6 | `wan.ipv6` 必须是 **`auto`**（或不写）。`ppp.sh` 只在 `ipv6` 为空/`auto` 时才置 `autoipv6=1` 并把 `AUTOIPV6=1` 传给 pppd，`ppp6-up` 才会动态建 `wan_6`（`proto=dhcpv6`、挂 `@wan`）去拿全局地址和前缀。写成显式 `ipv6 '1'` 会跳过这段，只剩 IPv6CP 的 `fe80`，`odhcpd` 一直报 `No default route present`、LAN 侧 IPv6 失效。LAN 侧 `ip6assign=64`，`05-netports.sh` 同时把 `dhcp.lan.dhcpv6` 设成 `server` |
+| IPv6 | `wan.ipv6` 必须是 **`auto`**（或不写）。`ppp.sh` 只在 `ipv6` 为空/`auto` 时才置 `autoipv6=1` 并把 `AUTOIPV6=1` 传给 pppd，`ppp6-up` 才会动态建 `wan_6`（`proto=dhcpv6`、挂 `@wan`）去拿全局地址和前缀。写成显式 `ipv6 '1'` 会跳过这段，只剩 IPv6CP 的 `fe80`，`odhcpd` 一直报 `No default route present`、LAN 侧 IPv6 失效。LAN 侧 `ip6assign=64`。DHCPv6 按现网固化为 **`disabled`** + `ra=server` + `ra_slaac=1`（客户端走 SLAAC 拿 v6），`05-netports.sh` 不再覆盖这个值 |
 | 主机名 / 时区 | `Router` / `CST-8` / `Asia/Shanghai`，`ttylogin=0` |
 | root 密码 | 预置在 `files/etc/shadow`（sha512 哈希，非明文），权限 600 |
 | 主题 | `luci-theme-argon 2.4.3`，不装 `luci-app-argon-config` |
-| DNS | smartdns 监听 **6053**（只绑 lo），dnsmasq 单上游 `127.0.0.1#6053`，`dns-hijack` 用 nft 劫持本机 53 到 dnsmasq。dnsmasq 的 `server` **必须用 `add_list` 写**：写成标量时生成配置里整行 `server=` 消失，所有查询直接 `REFUSED`（2026-12-17 现场踩过） |
-| DNS 上游 | cn → 阿里 DoH `https://223.5.5.5/dns-query`（兼 default 组兜底）；out → 自建 DoT `tls://138.2.114.220:853`（主）+ Cloudflare DoH `https://1.1.1.1/dns-query`（兜底），**同组并行、取最快应答**。2026-12-17 现场：PPPoE 重拨换出口 IP 后，自建机把新 IP 当扫描源拉黑（新建 TCP 到 22/80/443/853 全 timeout、老 443 长连接靠 conntrack 还活着），out 组单点全挂，境外域名集体 SERVFAIL 且要等 2.6s 超时；加 CF 兜底后恢复（google `142.251.x`、github `20.200.245.247`）。**2026-12-17 复核：853 就是 OxiDNS（`oxidns`）的 DoT**，证书 Let's Encrypt（`CN=apt.3779393.xyz`），不带 ALPN 或带 `dot` 都能握手，只拒 h2/http1.1 —— 所以**不能用 curl 测这个端口**，curl 会带 h2/http1.1，会被 oxidns 回 `peer doesn't support any known protocol`，看起来像「不是 DoT」。修掉下面那条回环规则后实测这条 DoT 可用：临时摘掉 CF 只剩 DoT，`www.google.com`、`github.com` 均正常解析；三条上游在面板里的显示名固定为 `cn` / `proxy` / `CF`（UCI `option name`，只影响 LuCI 显示、不进 `smartdns.conf`）。out 组就这两条（自建 OxiDNS DoT 主 + CF DoH 兜底），**不再加 dns.google 等三方上游**（2026-12-17 定） |
-| daed | 首启 `enabled=1`，预置 `wing.db`（dns 上游 `udp://127.0.0.1:6053`，跟随 smartdns 端口），等 rc.d/S99 自然启动 |
-| daed 库两版 | `wing.db` = `lan_interface:"br-lan,wg0"`（多网口）；`wing.db-single` = `lan_interface:"br-lan"`（单网口，由 `05-netports.sh` 自动覆盖）。单网口没有 wg0，dae 挂 BPF 找不到设备会起不来，所以必须换 |
-| daed 分流巡检 | `/usr/bin/daed-route-check.sh` + cron 每小时 :10 跑（`files/etc/crontabs/root`）。功能探测：`curl --resolve apt.3779393.xyz:853:<节点IP>`，`time_connect` 非 0 即视为节点可达（853 是 DoT，TLS 会因 ALPN 被拒，别用退出码判断）；规则纠正：`wing.db` 的 routing 里没有 `dip(138.2.114.220) -> direct` 就补回去（锚点 `dip(geoip:private) -> direct`，缺失则插在 `fallback: proxy` 之前），写完重启 daed 再复测。依赖 `sqlite3-cli`（已进 `packages.txt`）。退出码 0 正常 / 1 已纠正 / 2 需人工，日志 `/var/log/daed-route-check.log`（自截 200 行） |
-| daed 分流规则 | 两版库的分流改成纯 IP 判定：`dip(192.168.1.0/24) -> direct`、`dip(geoip:cn) -> direct`、`dip(geoip:private) -> direct`、Telegram 九段 `dip(...) -> proxy`、`fallback: proxy`。**不再用 `domain(geosite:...)`**：这套 `v2ray-geosite` 数据上实测域名分类完全不命中，且路由里一旦出现 geosite 行，后面整段 IP 规则也不进内核（日志只报 `Routing match set len: 1/1024`、`Health check ... [direct]`），境外流量全落到 fallback。改成 geoip:cn 直连 + fallback proxy 后，百度走 direct、google/youtube 明确 `outbound=proxy`（实测 rc=0） |
-| daed 节点自身直连 | 代理节点 IP 必须显式直连：`dip(138.2.114.220) -> direct`（vless 节点 `apt.3779393.xyz:443` 解析到的就是它）。缺这条时，路由器本机与局域网访问该 IP 的连接会命中 `fallback: proxy` 被再送进代理，代理再从节点自己拨自己 → 回环，表现是所有新建连接超时（`pppoe-wan` 上连 SYN 都抓不到，只有代理自身已有连接的残包）。2026-12-17 现场加规则后：443 由超时变 `HTTP/2 200`、853 的 TCP 42ms 可连；节点换 IP 时这条要跟着改 |
+| DNS | **smartdns 已彻底移除（2026-12-17）**：本体二进制、`files/etc/config/smartdns`、`files/etc/smartdns/`（custom.conf 与 domain-set）、`20-smartdns.sh`、crontab 的 `updatefiles`，以及面板 `luci-app-smartdns` + 中文包全部删掉，6053 不再存在。现状：dnsmasq 配置随覆盖层固化（`files/etc/config/dhcp`，与现网逐项一致：单上游 `223.5.5.5` 明文、`noresolv=1`、`min_cache_ttl 3600`、`use_stale_cache 3600`、`cachesize 8000`、`nonegcache 1`、`dns_redirect 1`、`ednspacket_max 1232`、LAN 下发 `dhcp_option 6,223.5.5.5,1.1.1.1`）。`dns-hijack` 由 `10-dns-hijack.sh` 首启启用（原在 `20-smartdns.sh` 里，随 smartdns 下线迁出），用 nft 把客户端外部 53 劫回 dnsmasq:53。dnsmasq 的 `server` **必须用 `add_list` 写**：写成标量时生成配置里整行 `server=` 消失，所有查询直接 `REFUSED`（2026-12-17 现场踩过） |
+| DNS 上游（daed 库） | smartdns 下线后 DNS 配置挪回 daed 自己的 `dns`（库 v8）：`upstream { alidns: 'tls://223.5.5.5:853'; cfdns: 'tls://apt.3779393.xyz:853' }`、`qname(geosite:cn) -> alidns`、`fallback: cfdns`（**上游行必须带引号写成 `名字: 'dial://…'`**，漏引号报 `no viable alternative at input ':'`，整份配置 `configuration_apply_failed`）。**不再加 dns.google 等三方上游**（2026-12-17 定：谷歌的不要）。要点：daed 0.6.97 **本身不开 DNS 监听端口**（停掉 dnsmasq 后查 `192.168.1.10:53`/`8.8.8.8:53` 都是 `connection refused`），这份 dns 只在嗅探/解析路径上生效，客户端实际解析仍由 dnsmasq → `223.5.5.5` 明文完成；境外域名能拿到干净地址（google `142.251.x`）靠的是 daed 这条 853。**853 是 OxiDNS（`oxidns`）的 DoT**，证书 Let's Encrypt `CN=apt.3779393.xyz`，不带 ALPN 或带 `dot` 都能握手，只拒 h2/http1.1 —— **不能用 curl 测这个端口**（curl 会带 h2/http1.1，被回 `peer doesn't support any known protocol`，看着像「不是 DoT」）。阿里 853 实测可用：`time_connect 0.017s`，证书 `*.alidns.com`、SAN 含 `IP:223.5.5.5` |
+| daed | 首启 `enabled=1`，**预置库**（2026-12-17 定：刷完即用，不再空库起步）：`files/etc/daed/wing.db` 是主路由现网库快照，`40-daed.sh` 补 `chmod 600`，等 rc.d/S99 自然启动 |
+| daed 库 | 只预置 **一份**：`wing.db`（`configs.global.lan_interface="br-lan,wg0"`，多网口主路由形态）。库内含 `users`（面板 jwt_secret）、`configs` v9、`dns` v8、`routings` v30、节点 `apt-3779393`（`apt.3779393.xyz:443`）、分组 `proxy`，`systems` 里 `running=1` 且三个 running_*_version 与库对齐，所以首启直接应用，不用再「重新读取状态」。**单网口形态没有 wg0**，`05-netports.sh` 会在首启把这份库删掉（否则 dae 挂 BPF 找不到设备起不来），由 daed 自建空库，需在面板里把 `lan_interface` 设成 `br-lan` 再配节点 |
+| daed 分流巡检 | **已下线（2026-12-17 定）**：`/usr/bin/daed-route-check.sh` 与 `files/etc/crontabs/root` 里的 `10 * * * *` 项都已删除，crontab 已清空（连 smartdns 的 `updatefiles` 也随 smartdns 下线一起删，`files/etc/crontabs/root` 整份移除）。原脚本做两件事：`curl --resolve apt.3779393.xyz:853:<节点IP>` 用 `time_connect` 判节点可达（853 是 DoT，TLS 会因 ALPN 被拒，别看退出码），以及 routing 里缺 `dip(138.2.114.220) -> direct` 就补回去并重启 daed。**代价**：节点直连那条规则现在靠人手维护——面板里重新套用分流预设会覆盖掉 routing，节点 IP 丢了就会回到「代理拨自己」的回环（症状是所有新建连接超时、`pppoe-wan` 上抓不到 SYN） |
+| daed 分流规则 | **2026-12-17 定案：gfw 预设（库 v30）** —— `pname(NetworkManager, systemd-resolved, dnsmasq) -> must_direct`、`dip(geoip:private) -> direct`、`domain(geosite:gfw) -> proxy`，随后 Telegram 九段 `dip(149.154.160.0/20、91.108.4/8/12/16/56.0/22、91.105.192.0/23、95.161.64.0/20、185.76.151.0/24) -> proxy`，`fallback: direct`。实测（`.60` 客户端）：google/youtube/x/github 全 200、baidu 200、出口 `138.2.114.220`；TG 五个 DC（`149.154.175.50`、`149.154.167.50`、`149.154.175.100`、`149.154.167.91`、`91.108.56.130`）TCP 443 全部 `outbound=proxy` 建连成功。**三条踩过的结论**：① gfw 域名表本来就含 google 系，能不能开 google 取决于客户端是否拿到干净解析 + SNI 能否被 sniff 出来，`domain(geosite:google)` 补一条无效；② **必须从 LAN 客户端测**，在路由器本机 `curl` 走的是 `fallback: direct`（本机 socket 不经 eBPF），恒 000，别当成分流坏了；③ MTProto 是 IP 直连、无 SNI，域名规则救不了手机 TG，九段 IP 必须留。**注意**：面板里重新套用一次分流预设会把 routing 整份写回纯 gfw，九段会丢 |
+| daed 节点自身直连 | 节点 IP `138.2.114.220`（vless `apt.3779393.xyz:443` 解析到的就是它）在 gfw 版里靠 `fallback: direct` 天然直连，**不需要**显式 `dip(138.2.114.220) -> direct`。只有把 fallback 改成 `proxy` 时才必须补这条：否则路由器与局域网访问节点 IP 的连接会被再送进代理、代理从节点拨自己 → 回环，表现是新建连接全超时（`pppoe-wan` 上连 SYN 都抓不到，只有代理自身已有连接的残包） |
+| daed 地理数据 | `files/etc/daed/geodata/` 预置 `activation.json` + `current → data-1988199096` + `geoip.dat`(16.6MB)/`geosite.dat`(11.8MB)/两个 `.sha256sum`/`version.json`（版本 `202612162203`，取自现场，共约 28MB）。**必须预置**：否则首启 daed 要联网下载 geodata，内网还没通、节点也还没起时会卡在「没数据 → 起不来 → 没网」的死循环里。镜像体积因此大了约 28MB（`rootfs_partsize` 1024 够用） |
 | daed 内核模块 | daed 的 eBPF 依赖 `sch_ingress`、`sch_clsact`、`act_bpf`、`cls_bpf`、`veth`。**这些模块默认不加载**，缺失时 dae 会停在 `Loading eBPF programs and maps into the kernel...` 然后直接打印 `Ready`（静默失败），现象是进程在跑、面板正常、节点自测健康，但任何流量都不进代理。`40-daed.sh` 首启先 `modprobe` 这几个模块，自检里再校验 `Loaded eBPF programs and maps` 是否出现，缺失就补 modprobe 后重启 daed |
-| Lucky | 3.8.1，`-cd /etc/config/lucky.daji -ds` 读现成备份，`30-lucky.sh` 负责 enable + 自检 |
+| crontab | `files/etc/crontabs/root` 是**空文件**（现网也一样，smartdns 的 `updatefiles` 与 daed 巡检都已下线）。留着这份空文件是因为 `crond` 需要它存在；以后加定时任务直接往里写，`/etc/init.d/cron restart` 即可 |
+| 防火墙 | `files/etc/config/firewall` 按现网固化：`lan` zone 的 `network` 含 `wg0`、`wg_in` 放行 WAN 侧 UDP 51820、`fullcone=1`/`flow_offloading=1`、`include LUCKY_go → /var/etc/LUCKY.include`。`50-wg.sh` 里同名改动是幂等兜底，两者不冲突 |
+| Lucky | 3.8.1，`-cd /etc/config/lucky.daji -ds` 读现成配置。配置目录 `files/etc/config/lucky.daji` 是 **2026-12-17 现场整份快照**（`base`/`cron`/`ddns`/`portforward`/`reverseproxy`/`ssl`/`securitygroups`/`stun`/`logscenter`/`ipfilter` 等 13 个 `.lkcf` + `ipfilter`、`portforward`、`stun` 三个子目录），**3897→22 反代、DDNS、端口转发、SSL 证书配置刷完就在**，不用重配；运行时状态（`porttrapdb` 的 leveldb 文件、`.runtime/*.json`、`*.lock`）不入库，首启由 lucky 自建。`30-lucky.sh` 负责 enable + 自检 |
 | Lucky 面板 | XiaoJV 的 `luci-app-lucky 3.0.0-31`（js 版）。它的 js 靠 `/usr/libexec/lucky-call`、`/usr/libexec/lucky-watchdog` 拿状态，这两个 helper 和 UCI 模板 `/etc/config/lucky`（= gdy666/luci-app-lucky 仓库里 `lucky/files/luckyuci`）都不在 luci ipk 里，而是 `lucky` 主程序包的文件，已随 `pkg/lucky/data/` 一起铺。缺了就会报「加载错误 … 未找到资源」。3.8.1 的 `-help` 没有 `-adminCheck`，`lucky-call` 会自动退回 legacy 分支（靠 `-setconf`/`-baseConfInfo`）。另外 `/etc/config/lucky` 还是菜单注册的硬前提（controller 里 `access()` 判断），必须铺 |
-| 中文包 | `luci-i18n-base`、`firewall`、`lucky`、`smartdns`、`package-manager` 全在，缺 smartdns 的 lmo 会整片英文，缺 package-manager 的 lmo 菜单里「软件包」会显示 "Software" |
+| 中文包 | `luci-i18n-base`、`firewall`、`lucky`、`package-manager` 全在（`smartdns` 的中文包随 smartdns 一起移除），缺 package-manager 的 lmo 菜单里「软件包」会显示 "Software" |
 | WireGuard | 多网口：`wg0 192.168.9.1/24`、UDP 51820、MTU 1280，两个对端的私钥/公钥已预置（现有客户端配置刷机后继续可用）；客户端出口统一走域名 `cn.3779393.xyz:51820`，用 `wg-client-conf` 生成（见「WireGuard 客户端（域名入口）」一节）；**单网口：整段停用**（删 wg0 与对端，避免抢 `192.168.9.0/24` 回程路由） |
 
 判板口径是物理网口数（`ls /sys/class/net | grep -E '^eth[0-9]+$'`）：`≥2` 走主路由分支，`=1` 走旁路由分支，`0` 保留 `files/etc/config/network` 的兜底（LAN `192.168.1.10`）。
