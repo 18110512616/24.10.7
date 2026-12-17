@@ -101,6 +101,9 @@ wg-client-conf laptop     # 对应 network.wgpeer_laptop
 
 ## 固件在线升级（fwupgrade）
 
+入口已并入系统自带的「备份/升级」页面（视图 `system/flash-online` 包装内置 `view/system/flash`，
+在「更新固件」下方追加「在线升级」区块），菜单里不再单独占一项，也不需要再点两层。
+
 固件里内置 `/usr/sbin/fwupgrade`，从固定 Release `firmware-<版本>-x86-64` 拉镜像升级。
 
 ```sh

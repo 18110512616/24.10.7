@@ -2,6 +2,7 @@
  * 前端只调用 /usr/sbin/fwupgrade 与 /usr/sbin/fwupgrade-ctl，逻辑全在脚本里。
  */
 'use strict';
+'require baseclass';
 'require fs';
 'require ui';
 'require poll';
@@ -70,7 +71,8 @@ function handleUpgrade(ev, nokeep) {
 	});
 }
 
-return function () {
+return baseclass.extend({
+	render: function () {
 	ctx.statusEl = E('pre', {
 		'style': 'margin:0 0 12px;padding:12px;background:rgba(127,127,127,.12);border-radius:6px;white-space:pre-wrap;font-size:13px;min-height:64px'
 	}, [ '正在读取固件版本…' ]);
@@ -109,4 +111,5 @@ return function () {
 	refresh();
 
 	return node;
-};
+	}
+});
