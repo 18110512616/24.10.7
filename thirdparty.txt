@@ -31,8 +31,11 @@ luci-i18n-lucky-zh-cn              https://github.com/18110512616/24.10.7/releas
 # 注意：GitHub 上传时会把资产名里的 ~ 规范成 .，下面这条按资产实际名写
 luci-i18n-package-manager-zh-cn    https://github.com/18110512616/24.10.7/releases/download/deps-immortalwrt-24.10.7/luci-i18n-package-manager-zh-cn_26.283.50386.24db9bf_all.ipk  ipk-files
 
-# ---- LuCI 主题 + 仪表盘：MaoFan（猫点饭）1.3.0 ----
-# 2026-12-17 从 Argon 换成 MaoFan（huladabang/luci-theme-maofan v1.3.0，官方支持 23.05/24.10/25.12+）。
+# ---- LuCI 主题 + 仪表盘：MaoFan（猫点饭）1.3.7（自建定制版）----
+# 2026-12-17 从 Argon 换成 MaoFan。上游原版 huladabang/luci-theme-maofan，本固件用自建定制版
+# 18110512616/luci-theme-maofan v1.3.7（定制内容：更新源指自建仓、静默更新默认关、删页脚主题链接、
+# 删仪表盘「常用入口」「物理接口」两卡、清 mao.fan/mynat 与 mao.fan/fadian 外链、侧栏宽度自适应、
+# 品牌标识默认 Router、移除右上角重启路由器按钮）。
 # 三个包都要装，缺了仪表盘首页会 404：
 #   luci-theme-maofan  主题本体（只依赖 luci-base）
 #   luci-app-maofan     仪表盘首页 /admin/dashboard（菜单项就指向它，只装主题会 "No page is registered"）
@@ -40,10 +43,10 @@ luci-i18n-package-manager-zh-cn    https://github.com/18110512616/24.10.7/releas
 # maofan-data 依赖 ucode + ucode-mod-fs/ubus/uci + rpcd，这些 ImmortalWrt 24.10 默认都在，无需另装。
 # 注意：主题包自带的 /etc/uci-defaults/30-luci-theme-maofan 只「注册」不「激活」（保留用户当前选择），
 # 默认主题由 files/etc/uci-defaults/35-maofan-theme.sh 显式切过去。
-# 上游是公开仓，这里仍转存到本仓 release deps-maofan-1.3.0，避免上游删档影响构建。
-luci-theme-maofan                  https://github.com/18110512616/24.10.7/releases/download/deps-maofan-1.3.0/luci-theme-maofan_1.3.0-r1_all.ipk  ipk-files
-luci-app-maofan                    https://github.com/18110512616/24.10.7/releases/download/deps-maofan-1.3.0/luci-app-maofan_1.3.0-r1_all.ipk  ipk-files
-maofan-data                        https://github.com/18110512616/24.10.7/releases/download/deps-maofan-1.3.0/maofan-data_1.3.0-r1_all.ipk  ipk-files
+# 直接从自建主题仓的 Release 取包（不再转存本仓）。主题发新版时，把下面三行的 v1.3.7 与文件名版本号一起改。
+luci-theme-maofan                  https://github.com/18110512616/luci-theme-maofan/releases/download/v1.3.7/luci-theme-maofan_1.3.7-1_all.ipk  ipk-files
+luci-app-maofan                    https://github.com/18110512616/luci-theme-maofan/releases/download/v1.3.7/luci-app-maofan_1.3.7-1_all.ipk  ipk-files
+maofan-data                        https://github.com/18110512616/luci-theme-maofan/releases/download/v1.3.7/maofan-data_1.3.7-1_all.ipk  ipk-files
 
 # ---- NaiLink（自用 fork，daed-router；它要的 kmod 与 geo 数据仍在 packages.txt 走 opkg）----
 # 两个 ipk 已从 NaiLink 的 openwrt-v0.6.97 转存到本仓 release deps-daed-router-0.6.97，
