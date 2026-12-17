@@ -49,6 +49,9 @@
 				],
 				"/usr/sbin/fwupgrade-ctl start --no-keep --force": [
 					"exec"
+				],
+				"/usr/sbin/fwupgrade-ctl start --force --no-keep": [
+					"exec"
 				]
 			}
 		}

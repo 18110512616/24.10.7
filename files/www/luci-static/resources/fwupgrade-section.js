@@ -62,12 +62,16 @@ function handleUpgrade(ev, nokeep) {
 	ctx.logEl.style.display = 'block';
 	ctx.logEl.textContent = '正在启动升级任务…';
 
-	var args = [ 'start' ];
+	// 用户点「升级」就是要重刷远端镜像，即使本地构建号已经相同
+	// （脚本默认见本地==远端就跳过，必须显式带 --force 才会真正写盘）
+	var args = [ 'start', '--force' ];
 	if (nokeep) args.push('--no-keep');
 
 	return fs.exec('/usr/sbin/fwupgrade-ctl', args).then(function (res) {
 		ctx.logEl.textContent = (res.stdout || '') + (res.stderr || '') || '已提交，正在后台下载…';
 		startPolling();
+	}).catch(function (e) {
+		ctx.logEl.textContent = '启动升级失败：' + (e && e.message ? e.message : e);
 	});
 }
 
@@ -96,9 +100,9 @@ return baseclass.extend({
 			ctx.statusEl,
 			ctx.progressEl,
 			E('div', { 'style': 'display:flex;gap:8px;flex-wrap:wrap' }, [
-				E('button', { 'class': 'cbi-button cbi-button-action', 'click': ui.createHandlerFn({}, handleCheck) }, [ '检查更新' ]),
-				E('button', { 'class': 'cbi-button cbi-button-apply', 'click': ui.createHandlerFn({}, handleUpgrade, false) }, [ '升级（保留配置）' ]),
-				E('button', { 'class': 'cbi-button cbi-button-reset', 'click': ui.createHandlerFn({}, handleUpgrade, true) }, [ '升级（不保留配置）' ])
+				E('button', { 'class': 'cbi-button cbi-button-action', 'click': function (ev) { return handleCheck(ev); } }, [ '检查更新' ]),
+				E('button', { 'class': 'cbi-button cbi-button-apply', 'click': function (ev) { return handleUpgrade(ev, false); } }, [ '升级（保留配置）' ]),
+				E('button', { 'class': 'cbi-button cbi-button-reset', 'click': function (ev) { return handleUpgrade(ev, true); } }, [ '升级（不保留配置）' ])
 			]),
 			E('p', { 'style': 'margin:12px 0 0;font-size:12px;color:#c88' }, [
 				'注意：整盘写入没有 A/B 分区，刷坏只能靠 PVE 控制台 + installer ISO 救回；' +
