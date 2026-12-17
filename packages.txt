@@ -49,3 +49,4 @@ ppp-mod-pppoe
 kmod-wireguard
 wireguard-tools
 luci-proto-wireguard
+sqlite3-cli          # daed 分流巡检脚本用它读写 wing.db

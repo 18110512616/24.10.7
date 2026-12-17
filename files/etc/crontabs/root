@@ -1,0 +1,2 @@
+0 5 * * * /etc/init.d/smartdns updatefiles
+10 * * * * /usr/bin/daed-route-check.sh
