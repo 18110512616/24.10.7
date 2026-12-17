@@ -150,8 +150,16 @@ cmd_apply() {
 
 	if [ "$_detach" -eq 1 ]; then
 		log "后台执行升级，日志：$LOG_FILE"
-		# 子进程不再重定向到日志，log() 自己写文件，避免每行重复
-		( fwupgrade apply $([ "$_force" -eq 1 ] && echo --force) $([ "$_nokeep" -eq 1 ] && echo --no-keep) >/dev/null 2>&1 & )
+		_args=""
+		[ "$_force" -eq 1 ] && _args="$_args --force"
+		[ "$_nokeep" -eq 1 ] && _args="$_args --no-keep"
+		# 必须彻底脱离调用方（LuCI 走 ubus file.exec 有 30s 超时）：
+		# setsid 新会话 + stdin/stdout/stderr 全接管，避免父进程等管道 EOF 而超时
+		if command -v setsid >/dev/null 2>&1; then
+			setsid sh -c "exec /usr/sbin/fwupgrade apply $_args </dev/null >/dev/null 2>&1" </dev/null >/dev/null 2>&1 &
+		else
+			( /usr/sbin/fwupgrade apply $_args </dev/null >/dev/null 2>&1 & )
+		fi
 		return 0
 	fi
 

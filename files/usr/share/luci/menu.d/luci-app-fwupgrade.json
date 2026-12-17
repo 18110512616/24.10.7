@@ -1,13 +1,15 @@
 {
 	"admin/system/fwupgrade": {
-		"title": "固件升级",
-		"order": 60,
+		"title": "固件在线升级",
+		"order": 71,
 		"action": {
 			"type": "view",
 			"path": "system/fwupgrade"
 		},
 		"depends": {
-			"acl": [ "luci-app-fwupgrade" ]
+			"acl": [
+				"luci-app-fwupgrade"
+			]
 		}
 	}
 }

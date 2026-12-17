@@ -85,13 +85,16 @@ return view.extend({
 
 		this.logEl.style.display = 'block';
 		this.logEl.textContent = '正在启动升级任务…';
-		var args = ['apply', '--detach'];
+
+		// 交给 fwupgrade-ctl + procd 起后台实例，ubus exec 立即返回，
+		// 避开直接跑 apply --detach 时卡满 rpcd 30s 超时的问题
+		var args = [ 'start' ];
 		if (nokeep) args.push('--no-keep');
 
-		return fs.exec('/usr/sbin/fwupgrade', args).then(function (res) {
-			self.logEl.textContent = (res.stdout || '') + (res.stderr || '') || '已提交，正在后台下载…';
-			self.startPolling();
-		});
+		return fs.exec('/usr/sbin/fwupgrade-ctl', args).then(function (res) {
+				self.logEl.textContent = (res.stdout || '') + (res.stderr || '') || '已提交，正在后台下载…';
+				self.startPolling();
+			});
 	},
 
 	startPolling: function () {

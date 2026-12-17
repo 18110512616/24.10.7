@@ -1,0 +1,25 @@
+#!/bin/sh
+# fwupgrade-ctl —— 供 LuCI 触发的薄封装
+# 作用：把升级参数写进请求文件，再由 procd 拉起后台实例，本命令立即返回
+# （直接经 ubus file.exec 调 `fwupgrade apply --detach` 会卡满 rpcd 的 30s 超时）
+REQ=/tmp/fwupgrade.req
+
+case "$1" in
+	start)
+		shift
+		args=""
+		for a in "$@"; do
+			case "$a" in
+				--no-keep|--force) args="$args $a" ;;
+				*) echo "不支持的参数：$a" >&2; exit 1 ;;
+			esac
+		done
+		printf '%s\n' "$args" > "$REQ"
+		/etc/init.d/fwupgrade start
+		echo "已提交后台升级任务${args:+（参数：$args）}"
+		;;
+	*)
+		echo "用法: $0 start [--no-keep] [--force]" >&2
+		exit 1
+		;;
+esac

@@ -1,14 +1,55 @@
 {
 	"luci-app-fwupgrade": {
-		"description": "固件在线升级：调用 fwupgrade 检查与刷写",
+		"description": "固件在线升级：检查更新、下载校验、整盘刷写",
 		"read": {
 			"ubus": {
-				"file": [ "exec" ]
+				"file": [
+					"exec"
+				]
+			},
+			"file": {
+				"/usr/sbin/fwupgrade check": [
+					"exec"
+				],
+				"/usr/sbin/fwupgrade json": [
+					"exec"
+				],
+				"/usr/sbin/fwupgrade status": [
+					"exec"
+				],
+				"/etc/init.d/fwupgrade start": [
+					"exec"
+				],
+				"/etc/init.d/fwupgrade stop": [
+					"exec"
+				]
 			}
 		},
 		"write": {
 			"ubus": {
-				"file": [ "exec" ]
+				"file": [
+					"exec"
+				]
+			},
+			"file": {
+				"/etc/init.d/fwupgrade start": [
+					"exec"
+				],
+				"/etc/init.d/fwupgrade stop": [
+					"exec"
+				],
+				"/usr/sbin/fwupgrade-ctl start": [
+					"exec"
+				],
+				"/usr/sbin/fwupgrade-ctl start --no-keep": [
+					"exec"
+				],
+				"/usr/sbin/fwupgrade-ctl start --force": [
+					"exec"
+				],
+				"/usr/sbin/fwupgrade-ctl start --no-keep --force": [
+					"exec"
+				]
 			}
 		}
 	}
