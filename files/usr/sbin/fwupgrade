@@ -79,8 +79,11 @@ api_download() {	# $1=资产名 $2=落地文件 $3=超时
 direct_download() {	# $1=资产名 $2=落地文件 $3=超时（仅公开库可用）
 	if [ "$USE_MIRROR" -eq 1 ]; then
 		_prefixes="https://ghfast.top/ https://gh-proxy.com/ direct"
+	elif [ -n "$FW_TOKEN" ]; then
+		_prefixes="direct"
 	else
-		_prefixes="direct https://ghfast.top/ https://gh-proxy.com/"
+		# 没配 token 时私有库直连 404，加速镜像也无权访问，试一次直连即可
+		_prefixes="direct"
 	fi
 	_base="https://github.com/${REPO}/releases/download/${TAG}"
 	for _m in $_prefixes; do
@@ -256,8 +259,10 @@ cmd_json() {
 	else
 		_st="{\"state\":\"idle\",\"percent\":0,\"message\":\"\",\"build\":\"\",\"updated\":0}"
 	fi
-	printf '{"local":"%s","local_time":"%s","state":%s}\n' \
-		"$(json_escape "$_lb")" "$(json_escape "$(local_field BUILD_TIME)")" "$_st"
+	if [ -n "$FW_TOKEN" ]; then _tok=true; else _tok=false; fi
+	printf '{"local":"%s","local_time":"%s","repo":"%s","tag":"%s","token":%s,"state":%s}\n' \
+		"$(json_escape "$_lb")" "$(json_escape "$(local_field BUILD_TIME)")" \
+		"$(json_escape "$REPO")" "$(json_escape "$TAG")" "$_tok" "$_st"
 }
 
 cmd_status() {

@@ -24,6 +24,8 @@ function refresh() {
 
 		ctx.progressEl.firstChild.style.width = Math.max(0, Math.min(100, pct)) + '%';
 
+		if (ctx.tokenRow) ctx.tokenRow.style.display = (d.token === false) ? '' : 'none';
+
 		// 状态超过 3 分钟没更新，认为任务已中断，停止轮询并提示
 		var stale = s.state === 'running' && s.updated &&
 			(Date.now() / 1000 - Number(s.updated)) > 180;
@@ -34,6 +36,20 @@ function refresh() {
 			ctx.polling = false;
 			poll.remove();
 		}
+	});
+}
+
+function saveToken(ev) {
+	var inp = document.getElementById('fwtoken');
+	var v = (inp && inp.value || '').trim();
+	if (!v) { ctx.logEl.style.display = 'block'; ctx.logEl.textContent = '请先粘贴 GitHub 只读 PAT'; return; }
+	ctx.logEl.style.display = 'block';
+	ctx.logEl.textContent = '正在保存令牌…';
+	return fs.write('/etc/fwupgrade.conf', 'FW_TOKEN="' + v + '"\n').then(function () {
+		ctx.logEl.textContent = '令牌已保存，开始检查更新…';
+		return handleCheck();
+	}).catch(function (e) {
+		ctx.logEl.textContent = '保存失败：' + (e && e.message ? e.message : e);
 	});
 }
 
@@ -87,6 +103,8 @@ return baseclass.extend({
 		E('div', { 'style': 'height:100%;width:0%;background:#2f7ed8;transition:width .3s' })
 	]);
 
+	ctx.tokenRow = null;
+
 	ctx.logEl = E('pre', {
 		'style': 'margin:12px 0 0;padding:10px;background:rgba(127,127,127,.08);border-radius:6px;white-space:pre-wrap;font-size:12px;max-height:260px;overflow:auto;display:none'
 	});
@@ -99,6 +117,16 @@ return baseclass.extend({
 			]),
 			ctx.statusEl,
 			ctx.progressEl,
+			E('div', { 'id': 'fwtoken-row', 'style': 'display:none;margin:0 0 12px' }, [
+				E('label', { 'style': 'display:block;font-size:12px;color:#c88;margin-bottom:6px' }, [
+					'固件仓是私有库，需要一次填一个 GitHub 只读 PAT（保存到 /etc/fwupgrade.conf，刷机后仍保留）'
+				]),
+				E('div', { 'style': 'display:flex;gap:8px;flex-wrap:wrap' }, [
+					E('input', { 'id': 'fwtoken', 'type': 'password', 'placeholder': 'github_pat_...',
+						'style': 'flex:1;min-width:220px;padding:6px 8px;border-radius:4px;border:1px solid rgba(127,127,127,.4)' }),
+					E('button', { 'class': 'cbi-button cbi-button-save', 'click': function (ev) { return saveToken(ev); } }, [ '保存令牌' ])
+				])
+			]),
 			E('div', { 'style': 'display:flex;gap:8px;flex-wrap:wrap' }, [
 				E('button', { 'class': 'cbi-button cbi-button-action', 'click': function (ev) { return handleCheck(ev); } }, [ '检查更新' ]),
 				E('button', { 'class': 'cbi-button cbi-button-apply', 'click': function (ev) { return handleUpgrade(ev, false); } }, [ '升级（保留配置）' ]),
@@ -112,6 +140,7 @@ return baseclass.extend({
 		])
 	]);
 
+	ctx.tokenRow = node.querySelector('#fwtoken-row');
 	refresh();
 
 	return node;

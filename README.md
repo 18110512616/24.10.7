@@ -175,3 +175,7 @@ fwupgrade status           # 看进度状态
 | WireGuard | 多网口：`wg0 192.168.9.1/24`、UDP 51820、MTU 1280，两个对端的私钥/公钥已预置（现有客户端配置刷机后继续可用）；客户端出口统一走域名 `cn.3779393.xyz:51820`，用 `wg-client-conf` 生成（见「WireGuard 客户端（域名入口）」一节）；**单网口：整段停用**（删 wg0 与对端，避免抢 `192.168.9.0/24` 回程路由） |
 
 判板口径是物理网口数（`ls /sys/class/net | grep -E '^eth[0-9]+$'`）：`≥2` 走主路由分支，`=1` 走旁路由分支，`0` 保留 `files/etc/config/network` 的兜底（LAN `192.168.1.10`）。
+
+> 私有库需要 token：镜像内置 `/etc/fwupgrade.conf`（600）模板，首次进「备份/升级 → 在线升级」
+> 会看到令牌输入框，粘贴 GitHub 只读 PAT 保存即可；该文件在 `/etc/sysupgrade.conf` 保留清单里，
+> 之后刷机不会丢。脚本 `fwupgrade json` 会输出 `token: true/false` 供页面判断是否要提示填令牌。

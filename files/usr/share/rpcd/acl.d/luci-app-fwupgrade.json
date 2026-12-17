@@ -52,6 +52,9 @@
 				],
 				"/usr/sbin/fwupgrade-ctl start --force --no-keep": [
 					"exec"
+				],
+				"/etc/fwupgrade.conf": [
+					"write"
 				]
 			}
 		}
