@@ -103,8 +103,9 @@ Lucky 的 helper 脚本（`lucky-call`、`lucky-watchdog`、`luckyuci`）更直�
 | 主机名 / 时区 | `Router` / `CST-8` / `Asia/Shanghai`，`ttylogin=0` |
 | root 密码 | 预置在 `files/etc/shadow`（sha512 哈希，非明文），权限 600 |
 | 主题 | `luci-theme-argon 2.4.3`，不装 `luci-app-argon-config` |
-| DNS | smartdns 监听 **853**，dnsmasq 单上游 `127.0.0.1#853`，`dns-hijack` 用 nft 劫持本机 53 到 smartdns |
-| daed | 首启 `enabled=1`，预置 `wing.db`（DNS 上游已从 5053 改成 853），等 rc.d/S99 自然启动 |
+| DNS | smartdns 监听 **6053**（只绑 lo），dnsmasq 单上游 `127.0.0.1#6053`，`dns-hijack` 用 nft 劫持本机 53 到 dnsmasq。dnsmasq 的 `server` **必须用 `add_list` 写**：写成标量时生成配置里整行 `server=` 消失，所有查询直接 `REFUSED`（2026-12-17 现场踩过） |
+| DNS 上游 | cn → 阿里 DoH `https://223.5.5.5/dns-query`（兼 default 组兜底）；out → 自建 DoT `tls://138.2.114.220:853`（主）+ Cloudflare DoH `https://1.1.1.1/dns-query`（兜底），**同组并行、取最快应答**。2026-12-17 现场：PPPoE 重拨换出口 IP 后，自建机把新 IP 当扫描源拉黑（新建 TCP 到 22/80/443/853 全 timeout、老 443 长连接靠 conntrack 还活着），out 组单点全挂，境外域名集体 SERVFAIL 且要等 2.6s 超时；加 CF 兜底后恢复（google `142.251.x`、github `20.200.245.247`） |
+| daed | 首启 `enabled=1`，预置 `wing.db`（dns 上游 `udp://127.0.0.1:6053`，跟随 smartdns 端口），等 rc.d/S99 自然启动 |
 | daed 库两版 | `wing.db` = `lan_interface:"br-lan,wg0"`（多网口）；`wing.db-single` = `lan_interface:"br-lan"`（单网口，由 `05-netports.sh` 自动覆盖）。单网口没有 wg0，dae 挂 BPF 找不到设备会起不来，所以必须换 |
 | daed 分流规则 | 两版库的分流改成纯 IP 判定：`dip(192.168.1.0/24) -> direct`、`dip(geoip:cn) -> direct`、`dip(geoip:private) -> direct`、Telegram 九段 `dip(...) -> proxy`、`fallback: proxy`。**不再用 `domain(geosite:...)`**：这套 `v2ray-geosite` 数据上实测域名分类完全不命中，且路由里一旦出现 geosite 行，后面整段 IP 规则也不进内核（日志只报 `Routing match set len: 1/1024`、`Health check ... [direct]`），境外流量全落到 fallback。改成 geoip:cn 直连 + fallback proxy 后，百度走 direct、google/youtube 明确 `outbound=proxy`（实测 rc=0） |
 | daed 内核模块 | daed 的 eBPF 依赖 `sch_ingress`、`sch_clsact`、`act_bpf`、`cls_bpf`、`veth`。**这些模块默认不加载**，缺失时 dae 会停在 `Loading eBPF programs and maps into the kernel...` 然后直接打印 `Ready`（静默失败），现象是进程在跑、面板正常、节点自测健康，但任何流量都不进代理。`40-daed.sh` 首启先 `modprobe` 这几个模块，自检里再校验 `Loaded eBPF programs and maps` 是否出现，缺失就补 modprobe 后重启 daed |

@@ -2,10 +2,10 @@
 # 明文 DNS 劫持：把客户端手写的外部 53 查询（v4 和 v6）拉回本机 dnsmasq
 #
 # 为什么劫到 dnsmasq:53 而不是解析引擎自己的端口：
-#   SmartDNS 的 853 只绑 lo（bind_device lo，不对外），且只有 v4 socket；
-#   主路由又给 LAN 下发 v6 DNS。把 53 直接 redirect 到 853 会让 v6 查询打到不存在的 socket，
-#   整段 v6 DNS 不通。dnsmasq 同时听 v4/v6（每个本地地址都有 53），上游统一 127.0.0.1#853 →
-#   最终仍进 smartdns 的两条上游分流，v4/v6 结果等价。
+#   SmartDNS 的 6053 只绑 lo（bind_device lo，不对外），且只有 v4 socket；
+#   主路由又给 LAN 下发 v6 DNS。把 53 直接 redirect 到 6053 会让 v6 查询打到不存在的 socket，
+#   整段 v6 DNS 不通。dnsmasq 同时听 v4/v6（每个本地地址都有 53），上游统一 127.0.0.1#6053 →
+#   最终仍进 smartdns 的 cn / out 两组上游分流，v4/v6 结果等价。
 #
 # 2026-12-11 实测（主路由）：
 #   * v4 `redirect to :53`：临时 output 链验证 2 个包被重定向后由 dnsmasq 正常应答。
