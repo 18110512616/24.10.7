@@ -11,7 +11,7 @@
 | `pkg/<包名>/` | 现场打包用的元数据：`control` 与 `data/`，供只提供裸二进制/压缩包的第三方项目打成 ipk |
 | `files/` | 覆盖层，原样铺进镜像根目录（首启脚本、配置、主题资源都放这里） |
 | `.github/workflows/imagebuilder.yml` | CI：取本仓镜像的 ImageBuilder 与本地 feed → 校验 → 离线拼包 → 发固定 Release |
-| `scripts/dl-asset.sh` | 私有库资产下载函数（web 路径恒 404，走 API + octet-stream），workflow 里 `source` 后用 |
+| `scripts/dl-asset.sh` | 资产下载函数（公开库走 `releases/download` 直连；私有库/需要鉴权时回落 API + octet-stream），workflow 里 `source` 后用 |
 | `scripts/build-local.sh` | 同一个流程的本地版，先在本机验包清单 |
 | `scripts/ipk-normalize.py` | gzip-tar 形式的 ipk 转标准 ar；`--index` 生成 Packages 索引；`--pack` 把 `pkg/` 打成 ipk |
 
@@ -51,7 +51,7 @@ DISTRO=openwrt TGT=x86/64 PROFILE=generic ROOTFS=1024 ./scripts/build-local.sh
 `deps-daed-router-0.6.97`（daed-router 与面板，原在 NaiLink 仓，已转存）、
 `deps-immortalwrt-24.10.7`（argon 主题等；smartdns 本体/面板/中文包原也登记在这里，2026-12-17 随 smartdns 下线一起从 `thirdparty.txt` 摘除，release 里的资产没删）。
 Lucky 的 helper 脚本（`lucky-call`、`lucky-watchdog`、`luckyuci`）更直接放在 `pkg/lucky/data/` 与 `files/etc/config/lucky`，连 release 都不查。
-本仓是私有库，`github.com/.../releases/download/...` 的 web 路径恒 404，CI 的 `dl_asset()` 会自动解析 tag → 走 API `releases/assets/<id>` + `Accept: application/octet-stream` 取文件；新增条目只要保证 URL 里的文件名与该资产名逐字一致即可。
+本仓已是公开库，`github.com/.../releases/download/...` 可直接匿名下载；CI 与设备端的 `dl_asset()` 遇到需要鉴权（私有库/令牌失效）时会自动回落 API `releases/assets/<id>` + `Accept: application/octet-stream` 取文件。新增条目只要保证 URL 里的文件名与该资产名逐字一致即可。
 注意 GitHub 上传资产时会把名字里的 `~` 规范成 `.`，带 `~` 版本号的包（如两个中文语言包）要按资产实际名写。
 
 **离线构建（feed 与 ImageBuilder 也在本仓）**：构建阶段不再访问 `downloads.immortalwrt.org`。
@@ -123,7 +123,7 @@ fwupgrade status           # 看进度状态
 
 注意点：
 
-- **本仓是私有库**，路由上要放只读 PAT：`/etc/fwupgrade.conf`（`chmod 600`）写 `FW_TOKEN=github_pat_xxx`，脚本走 API 下载资产
+- **本仓是公开库**，`/etc/fwupgrade.conf` 里 `FW_TOKEN` 留空即可直连下载；只有改成私有库时才需要填只读 PAT（留空不影响公开库，填了过期令牌也会自动回落直连）
 - **overlay 会被清空**：手工装进 overlay 的包升级后消失，只有打进镜像（`packages.txt` / `thirdparty.txt` / `files/`）的东西才会回来
 - **x86 整盘写入没有 A/B**：刷坏了只能靠 PVE 快照回滚或 `custom-installer-x86_64.iso` 重装，升级前先打快照
 - 构建时会把 `BUILD_ID / GIT_SHA / BUILD_TIME` 写进 `/etc/fwver`，用于版本比较
@@ -177,9 +177,9 @@ fwupgrade status           # 看进度状态
 
 判板口径是物理网口数（`ls /sys/class/net | grep -E '^eth[0-9]+$'`）：`≥2` 走主路由分支，`=1` 走旁路由分支，`0` 保留 `files/etc/config/network` 的兜底（LAN `192.168.1.10`）。
 
-> 私有库需要 token：镜像内置 `/etc/fwupgrade.conf`（600）模板，首次进「备份/升级 → 在线升级」
-> 会看到令牌输入框，粘贴 GitHub 只读 PAT 保存即可；该文件在 `/etc/sysupgrade.conf` 保留清单里，
-> 之后刷机不会丢。脚本 `fwupgrade json` 会输出 `token: true/false` 供页面判断是否要提示填令牌。
+> 公开库不需要 token：镜像内置 `/etc/fwupgrade.conf`（600），`FW_TOKEN` 留空，直接走
+> `releases/download` 匿名下载。若以后改回私有库，在「备份/升级 → 在线升级」里粘贴只读 PAT 覆盖即可；
+> 该文件在 `/etc/sysupgrade.conf` 保留清单里，刷机不会丢。脚本 `fwupgrade json` 会输出 `token: true/false`。
 
-> 镜像内置令牌：`files/etc/fwupgrade.conf` 里已写入一个 PAT（伴随镜像分发，权限 600），
-> 出厂即能直接检查/下载私有库的固件，页面不再要求填令牌。更换令牌可在页面里覆盖。
+> 镜像不再内置任何令牌（历史版本曾内置一个 PAT，仓库转公开后已移除）：公开库匿名直连即可，
+> 出厂即能检查/下载固件，页面不会再要求填令牌。

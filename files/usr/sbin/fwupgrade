@@ -9,7 +9,7 @@
 #   fwupgrade status                 看当前状态
 #
 # 配置（可选）：/etc/fwupgrade.conf，权限 600，内容形如
-#   FW_TOKEN=github_pat_xxx       固件仓是私有库，必须带只读 PAT 才能拉资产
+#   FW_TOKEN=github_pat_xxx       仅私有库需要（公开库留空，走 releases/download 直连）
 #   FW_MIRROR=1                   强制优先走国内加速镜像（仅公开库直连模式有效）
 #
 # 安全设计：
@@ -94,11 +94,12 @@ direct_download() {	# $1=资产名 $2=落地文件 $3=超时（仅公开库可�
 }
 
 dl_asset() {	# $1=资产名 $2=落地文件 $3=超时
-	if [ -n "$FW_TOKEN" ]; then
-		api_download "$1" "$2" "$3"
-	else
-		direct_download "$1" "$2" "$3"
+	# 有令牌先走 API（兼容私有库）；令牌失效/仓库公开时回落 releases/download 直连，
+	# 避免“配了个过期令牌反而把公开库下载也堵死”。
+	if [ -n "$FW_TOKEN" ] && api_download "$1" "$2" "$3"; then
+		return 0
 	fi
+	direct_download "$1" "$2" "$3"
 }
 
 load_meta() {
@@ -122,7 +123,7 @@ load_meta() {
 cmd_check() {
 	if ! load_meta; then
 		log "❌ 取 ${META_NAME} 失败（${TAG}）"
-		[ -z "$FW_TOKEN" ] && log "提示：${REPO} 是私有库，需要在 ${CONF_FILE} 里配置 FW_TOKEN"
+		[ -n "$FW_TOKEN" ] && log "提示：已配置 FW_TOKEN 但下载仍失败，检查令牌是否过期/权限是否够（公开库可留空）"
 		write_state error 0 "取固件元数据失败" ""
 		return 1
 	fi
