@@ -123,7 +123,6 @@ ImageBuilder 本体与 feed 也在本仓（`deps-imagebuilder-24.10.7`、`deps-f
 | LAN / WAN | 见上节判板规则 |
 | IPv6 | WAN 的 `ipv6` 必须是 `auto`（或留空），显式 `1` 会跳过 pppd 的动态 `wan_6` 建立；LAN `ip6assign=64`；DHCPv6 关闭、`ra=server` + `ra_slaac=1`，客户端走 SLAAC |
 | 主机名 / 时区 | `Router` / `CST-8` / `Asia/Shanghai`，串口登录关闭 |
-| 面板机型名 | `files/etc/maofan/model` 一行文本（当前 `Intel 4415U`）。面板顶部型号优先读这个文件，没有时才回落到 DMI 探测（虚拟机会显示 `QEMU Standard PC (Q35 + ICH9, 2009)`）|
 | DNS | dnsmasq 单上游明文、`noresolv=1`、`min_cache_ttl`/`use_stale_cache` 3600、`cachesize 8000`、`nonegcache 1`、`dns_redirect 1`、LAN 下发 DNS 双地址。`server` 必须用 `add_list` 写，写成标量会导致生成的配置整行丢失、所有查询被 `REFUSED` |
 | DNS（daed 侧） | 库内 `dns` 配置两个 DoT 上游 + `qname(geosite:cn)` 分流 + fallback。上游行必须写成 `名字: 'dial://…'`（带引号），否则整份配置应用失败。daed 本身不监听 53，客户端解析仍由 dnsmasq 完成 |
 | daed | 首启 `enabled=1`，预置库（`wing.db`）：节点、`proxy` 分组、`lan_interface=br-lan,wg0`、`systems.running=1`，开局即应用，不用再点「重新读取状态」 |
