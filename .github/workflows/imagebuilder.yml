@@ -327,6 +327,8 @@ jobs:
           rm -rf "$WR" && mkdir -p "$WR"
           [ -d "$GITHUB_WORKSPACE/overlay" ] && cp -a "$GITHUB_WORKSPACE/overlay/." "$WR/"
           cp -a "$GITHUB_WORKSPACE/files/." "$WR/"
+          # 固件升级配置里有令牌，收紧权限
+          [ -f "$WR/etc/fwupgrade.conf" ] && chmod 600 "$WR/etc/fwupgrade.conf"
           # 写入构建标识，供 fwupgrade 判断"有没有新固件"
           mkdir -p "$WR/etc"
           printf 'BUILD_ID=run-%s\nGIT_SHA=%s\nBUILD_TIME=%s\nDISTRO=%s\nVER=%s\nTGT=%s\n' \

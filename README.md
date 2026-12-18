@@ -179,3 +179,6 @@ fwupgrade status           # 看进度状态
 > 私有库需要 token：镜像内置 `/etc/fwupgrade.conf`（600）模板，首次进「备份/升级 → 在线升级」
 > 会看到令牌输入框，粘贴 GitHub 只读 PAT 保存即可；该文件在 `/etc/sysupgrade.conf` 保留清单里，
 > 之后刷机不会丢。脚本 `fwupgrade json` 会输出 `token: true/false` 供页面判断是否要提示填令牌。
+
+> 镜像内置令牌：`files/etc/fwupgrade.conf` 里已写入一个 PAT（伴随镜像分发，权限 600），
+> 出厂即能直接检查/下载私有库的固件，页面不再要求填令牌。更换令牌可在页面里覆盖。
