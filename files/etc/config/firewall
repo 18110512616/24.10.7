@@ -4,10 +4,11 @@ config defaults
 	option input 'REJECT'
 	option output 'ACCEPT'
 	option forward 'REJECT'
-	option flow_offloading '0'
+	option flow_offloading '1'
 	option flow_offloading_hw '0'
+	option drop_invalid '0'
 	option fullcone '1'
-	option fullcone6 '0'
+	option fullcone6 '1'
 
 config zone
 	option name 'lan'

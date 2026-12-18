@@ -130,7 +130,7 @@ ImageBuilder 本体与 feed 也在本仓（`deps-imagebuilder-24.10.7`、`deps-f
 | daed 地理数据 | `files/etc/daed/geodata/` 预置 geoip/geosite（约 28 MB）：不预置则首启要联网下载，内网未通时会卡在「没数据→起不来→没网」。权限必须递归收成 700/600，否则 daed 直接 `unsafe geodata receipt` 起不来；`/usr/share/v2ray` 那套没有 `gfw` 分类，替代不了 |
 | daed 内核模块 | `sch_ingress`、`sch_clsact`、`act_bpf`、`cls_bpf`、`veth` 默认不加载，缺了 dae 会静默失败（进程在跑、面板正常、流量不代理），`40-daed.sh` 首启 modprobe 并自检 |
 | 防火墙 | `fullcone=1`，`wg0` 并入 lan zone，放行 WAN 侧 51820，`include` 挂 Lucky 的 `/var/etc/LUCKY.include` |
-| 软件流量卸载 | **默认关闭**（`flow_offloading=0`、`flow_offloading_hw=0`）。开启后吞吐明显提升，但流量绕过接口计数器，LuCI 实时速率、`nlbwmon`、`/proc/net/dev` 的数字会严重偏低，排查网络问题别拿路由侧速率当依据 |
+| 软件流量卸载 | **默认开启软件卸载**（`flow_offloading=1`、`flow_offloading_hw=0`），FullCone NAT 与 FullCone NAT6 同时开启（`fullcone=1`、`fullcone6=1`）。开了卸载流量会绕过 conntrack 记账：客户端列表、`nlbwmon` 这类按连接统计的口径会明显偏低；主题仪表盘顶部的实时速率读的是物理网口字节计数，不受影响 |
 | P2P 上行封堵 | `p2pblock` 服务 + `p2pblock` 配置，用 raw 优先级在 conntrack 之前双向断掉指定端口的 P2P 上行。挂在 fw4 的 forward 链拦不住已建立会话，必须 raw。改 `enabled`/`host` 后 restart 该服务即可 |
 | Lucky | 3.8.1 读固定配置目录，整份配置（反代、DDNS、端口转发、SSL、STUN、日志等）随镜像铺入；运行时状态不入库，首启自建 |
 | Lucky 面板 | XiaoJV 面板的 js 依赖 `/usr/libexec/lucky-call`、`lucky-watchdog` 与 UCI 模板 `/etc/config/lucky`，这三样来自主程序包，已随 `pkg/lucky/data/` 铺入；缺了会报「加载错误 … 未找到资源」，状态与启停全灰 |
