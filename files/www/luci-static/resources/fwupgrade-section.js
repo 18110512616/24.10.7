@@ -17,8 +17,8 @@ function refresh() {
 		var pct = Number(s.percent || 0);
 
 		ctx.statusEl.textContent =
-			'当前固件：' + (d.local || '未知（无 /etc/fwver）') +
-			(d.local_time ? '（' + d.local_time + '）' : '') + '\n' +
+			'当前固件：v' + (d.local_ver || '未知') + '（' + (d.local || '无 /etc/fwver') +
+			(d.local_time ? '，' + d.local_time : '') + '）\n' +
 			'可用版本：' + (s.build || '点「检查更新」获取') + '\n' +
 			'状态：' + (s.state || 'idle') + '  ' + pct + '%  ' + (s.message || '');
 

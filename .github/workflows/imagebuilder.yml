@@ -54,6 +54,13 @@ jobs:
       - name: 取源码
         uses: actions/checkout@v4
 
+      - name: 读取固件版本
+        run: |
+          V=$(tr -d ' \r\n' < VERSION)
+          [ -n "$V" ] || { echo "❌ VERSION 文件为空"; exit 1; }
+          echo "FW_VERSION=$V" >> "$GITHUB_ENV"
+          echo "固件版本：v$V"
+
       - name: 装依赖
         run: |
           sudo apt-get update -qq
@@ -331,8 +338,9 @@ jobs:
           [ -f "$WR/etc/fwupgrade.conf" ] && chmod 600 "$WR/etc/fwupgrade.conf"
           # 写入构建标识，供 fwupgrade 判断"有没有新固件"
           mkdir -p "$WR/etc"
-          printf 'BUILD_ID=run-%s\nGIT_SHA=%s\nBUILD_TIME=%s\nDISTRO=%s\nVER=%s\nTGT=%s\n' \
-            "$GITHUB_RUN_NUMBER" "$GITHUB_SHA" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+          # FW_VER 是本仓自己的固件版本（每次改动 +1 小版本），与上游 VER（24.10.7）区分开
+          printf 'BUILD_ID=run-%s\nFW_VER=%s\nGIT_SHA=%s\nBUILD_TIME=%s\nDISTRO=%s\nVER=%s\nTGT=%s\n' \
+            "$GITHUB_RUN_NUMBER" "${FW_VERSION:-0.0.0}" "$GITHUB_SHA" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
             "$DISTRO" "$VER" "$TGT" > "$WR/etc/fwver"
           echo "构建标识："; cat "$WR/etc/fwver"
           echo "覆盖层文件数: $(find "$WR" -type f | wc -l)"
@@ -369,8 +377,8 @@ jobs:
           # 元数据：构建标识 + 大小 + sha256，fwupgrade 靠它判断是否有新版
           SHA=$(sha256sum "$F" | cut -d' ' -f1)
           SIZE=$(stat -c%s "$F")
-          printf '{\n  "build_id": "run-%s",\n  "git_sha": "%s",\n  "build_time": "%s",\n  "distro": "%s",\n  "version": "%s",\n  "target": "%s",\n  "image": "%s",\n  "size": %s,\n  "sha256": "%s"\n}\n' \
-            "$GITHUB_RUN_NUMBER" "$GITHUB_SHA" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+          printf '{\n  "build_id": "run-%s",\n  "fw_version": "%s",\n  "git_sha": "%s",\n  "build_time": "%s",\n  "distro": "%s",\n  "version": "%s",\n  "target": "%s",\n  "image": "%s",\n  "size": %s,\n  "sha256": "%s"\n}\n' \
+            "$GITHUB_RUN_NUMBER" "${FW_VERSION:-0.0.0}" "$GITHUB_SHA" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
             "$DISTRO" "$VER" "$TGT" "$STABLE" "$SIZE" "$SHA" > dist/firmware.json
           cat dist/firmware.json
           ls -lh dist
@@ -398,7 +406,7 @@ jobs:
           if ! gh release view "$TAG" >/dev/null 2>&1; then
             gh release create "$TAG" \
               --title "$TAG" \
-              --notes "自动发布：${DISTRO} ${VER} ${TGT} / img.gz + installer ISO，workflow run #${GITHUB_RUN_NUMBER}（${GITHUB_SHA}）"
+              --notes "固件版本 v${FW_VERSION:-0.0.0}｜${DISTRO} ${VER} ${TGT} / img.gz + installer ISO，workflow run #${GITHUB_RUN_NUMBER}（${GITHUB_SHA}）"
           else
             echo "Release 已存在，覆盖上传同名资产"
           fi

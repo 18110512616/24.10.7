@@ -6,6 +6,7 @@
 
 | 路径 | 作用 |
 |---|---|
+| `VERSION` | 本仓固件版本号（如 `1.0.1`）。**每次改动都 +1 小版本**，随当次改动一起提交 |
 | `packages.txt` | 要装的包清单，一行一个；`-xxx` 表示从默认包里剔除 |
 | `thirdparty.txt` | 第三方包登记表（包名 + 直链 + 可选处理方式），CI 下载后并进本地包仓库 |
 | `pkg/<包名>/` | 现场打包用的元数据：`control` 与 `data/`，供只提供裸二进制/压缩包的第三方项目打成 ipk |
@@ -14,6 +15,15 @@
 | `scripts/dl-asset.sh` | 资产下载函数（公开库走 `releases/download` 直连；私有库/需要鉴权时回落 API + octet-stream），workflow 里 `source` 后用 |
 | `scripts/build-local.sh` | 同一个流程的本地版，先在本机验包清单 |
 | `scripts/ipk-normalize.py` | gzip-tar 形式的 ipk 转标准 ar；`--index` 生成 Packages 索引；`--pack` 把 `pkg/` 打成 ipk |
+
+## 版本号规则
+
+本仓有自己的固件版本，跟上游底座版本（`24.10.7`）分开记：
+
+- 版本号写在根目录 `VERSION`，形如 `1.0.1`；**每次改动都把小版本位 +1**（`1.0.1` → `1.0.2`），和当次改动一起提交，不单开提交
+- CI 构建时自动读 `VERSION`，写进镜像的 `/etc/fwver`（`FW_VER=`）、`firmware.json`（`fw_version`）和 Release 说明
+- 路由上「系统 → 备份/升级 → 在线升级」显示的是这个版本：`当前固件：v1.0.2（run-41…）`
+- 是否"有新固件"仍按 `BUILD_ID`（`run-N`）判断，版本号只用于人看和对照
 
 ## 在 CI 上出包
 

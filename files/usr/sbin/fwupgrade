@@ -49,6 +49,7 @@ write_state() {
 
 local_build() { sed -n 's/^BUILD_ID=//p' "$FVER_FILE" 2>/dev/null | head -n 1; }
 local_field() { sed -n "s/^$1=//p" "$FVER_FILE" 2>/dev/null | head -n 1; }
+local_ver() { local_field FW_VER; }
 
 # ---------- 下载层：公开库直连 / 私有库走 API ----------
 
@@ -113,6 +114,7 @@ load_meta() {
 	REMOTE_SHA="$(jsonfilter -s "$META" -e '$.sha256' 2>/dev/null)"
 	REMOTE_SIZE="$(jsonfilter -s "$META" -e '$.size' 2>/dev/null)"
 	REMOTE_TIME="$(jsonfilter -s "$META" -e '$.build_time' 2>/dev/null)"
+	REMOTE_FVER="$(jsonfilter -s "$META" -e '$.fw_version' 2>/dev/null)"
 	REMOTE_IMG="$(jsonfilter -s "$META" -e '$.image' 2>/dev/null)"
 	[ -n "$REMOTE_BUILD" ] || return 1
 	return 0
@@ -128,8 +130,8 @@ cmd_check() {
 		return 1
 	fi
 	_lb="$(local_build)"
-	printf '本地构建 : %s\n' "${_lb:-未知（无 /etc/fwver）}"
-	printf '远端构建 : %s\n' "$REMOTE_BUILD"
+	printf '本地版本 : v%s（构建 %s）\n' "$(local_ver)" "${_lb:-未知（无 /etc/fwver）}"
+	printf '远端版本 : v%s（构建 %s）\n' "${REMOTE_FVER:-未知}" "$REMOTE_BUILD"
 	printf '构建时间 : %s\n' "$REMOTE_TIME"
 	printf '镜像     : %s（%s 字节）\n' "$REMOTE_IMG" "$REMOTE_SIZE"
 	if [ -n "$_lb" ] && [ "$_lb" = "$REMOTE_BUILD" ]; then
@@ -179,7 +181,7 @@ cmd_apply() {
 		write_state idle 100 "已是最新版本" "$REMOTE_BUILD"
 		return 0
 	fi
-	log "开始升级：${_lb:-未知} → $REMOTE_BUILD"
+	log "开始升级：v$(local_ver) ${_lb:-未知} → v${REMOTE_FVER:-未知} $REMOTE_BUILD"
 
 	if [ ! -b /dev/sda ]; then
 		log "❌ 找不到 /dev/sda，本工具只支持整盘 x86 安装"
@@ -261,15 +263,15 @@ cmd_json() {
 		_st="{\"state\":\"idle\",\"percent\":0,\"message\":\"\",\"build\":\"\",\"updated\":0}"
 	fi
 	if [ -n "$FW_TOKEN" ]; then _tok=true; else _tok=false; fi
-	printf '{"local":"%s","local_time":"%s","repo":"%s","tag":"%s","token":%s,"state":%s}\n' \
-		"$(json_escape "$_lb")" "$(json_escape "$(local_field BUILD_TIME)")" \
+	printf '{"local":"%s","local_ver":"%s","local_time":"%s","repo":"%s","tag":"%s","token":%s,"state":%s}\n' \
+		"$(json_escape "$_lb")" "$(json_escape "$(local_ver)")" "$(json_escape "$(local_field BUILD_TIME)")" \
 		"$(json_escape "$REPO")" "$(json_escape "$TAG")" "$_tok" "$_st"
 }
 
 cmd_status() {
 	if [ -f "$STATE_FILE" ]; then cat "$STATE_FILE"; echo; else echo "无状态记录"; fi
-	printf '本地固件：%s（版本 %s，构建时间 %s）\n' \
-		"$(local_build)" "$(local_field VER)" "$(local_field BUILD_TIME)"
+	printf '本地固件：v%s（构建 %s，上游 %s，构建时间 %s）\n' \
+		"$(local_ver)" "$(local_build)" "$(local_field VER)" "$(local_field BUILD_TIME)"
 	if [ -n "$FW_TOKEN" ]; then echo "下载模式：API（私有库，已配置 token）"; else echo "下载模式：直连（未配置 token）"; fi
 }
 
