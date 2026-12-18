@@ -402,10 +402,12 @@ jobs:
           else
             echo "Release 已存在，覆盖上传同名资产"
           fi
-          # 先清掉历史遗留的其他资产（旧的多格式 img.gz / IB 自带 ISO / manifest / sha256sums）
+          # 先清掉历史遗留的其他资产（旧的多格式 img.gz / IB 原名镜像 / manifest / sha256sums）
+          # 白名单只留三个正式资产，其余一律删；注意别再放 *squashfs-combined.img.gz 进来，
+          # 否则 ImageBuilder 原名的重复镜像会一直留在 Release 里（本期就是这么残留的）。
           gh release view "$TAG" --json assets --jq '.assets[].name' | while read -r a; do
             case "$a" in
-              *squashfs-combined.img.gz|custom-installer-x86_64.iso|firmware-*.img.gz|firmware.json) ;;
+              firmware-*.img.gz|firmware.json|custom-installer-x86_64.iso) ;;
               *) echo "删除旧资产: $a"; gh release delete-asset "$TAG" "$a" -y ;;
             esac
           done
