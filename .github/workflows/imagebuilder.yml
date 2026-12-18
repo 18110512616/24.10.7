@@ -1,4 +1,4 @@
-name: ImageBuilder 出包
+name: 24.10.6
 
 # 手动跑：Actions → 这个 workflow → Run workflow，按需改版本/目标/分区大小
 # 打 tag（v*）自动跑并按 tag 发 Release
