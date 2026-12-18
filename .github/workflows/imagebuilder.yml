@@ -1,0 +1,434 @@
+name: 24.10.6
+
+# 手动跑：Actions → 这个 workflow → Run workflow，按需改版本/目标/分区大小
+# 打 tag（v*）自动跑并按 tag 发 Release
+on:
+  workflow_dispatch:
+    inputs:
+      distro:
+        description: '底座：immortalwrt / openwrt'
+        type: choice
+        options: [immortalwrt, openwrt]
+        default: immortalwrt
+      version:
+        description: '版本号，如 24.10.7'
+        default: '24.10.7'
+      target:
+        description: 'target/subtarget，如 x86/64'
+        default: 'x86/64'
+      profile:
+        description: 'PROFILE（x86/64 用 generic；其他目标先看日志里的 make info）'
+        default: 'generic'
+      rootfs_partsize:
+        description: 'rootfs 分区大小（MB），官方默认只有 300，装了 daed/lucky 建议 1024'
+        default: '1024'
+      extra_name:
+        description: '镜像文件名后缀，如 -n100'
+        default: ''
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+concurrency:
+  group: imagebuilder-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    # 单 job 跑完"构建 + 封装 ISO"：账号级 artifact 存储配额已被别的仓吃满，
+    # 传 artifact 会直接 Artifact storage quota has been hit，所以不走 job 间传文件。
+    # ISO 封装要 debootstrap/syslinux/grub，跟 fanchmwrt 一样固定在 22.04；
+    # ImageBuilder 这边只用到 zstd/qemu-img/genisoimage，22.04 也齐。
+    runs-on: ubuntu-22.04
+    timeout-minutes: 120
+    env:
+      DISTRO: ${{ inputs.distro || 'immortalwrt' }}
+      VER: ${{ inputs.version || '24.10.7' }}
+      TGT: ${{ inputs.target || 'x86/64' }}
+      PROFILE: ${{ inputs.profile || 'generic' }}
+      ROOTFS: ${{ inputs.rootfs_partsize }}
+      EXTRA: ${{ inputs.extra_name }}
+    steps:
+      - name: 取源码
+        uses: actions/checkout@v4
+
+      - name: 读取固件版本
+        run: |
+          V=$(tr -d ' \r\n' < VERSION)
+          [ -n "$V" ] || { echo "❌ VERSION 文件为空"; exit 1; }
+          echo "FW_VERSION=$V" >> "$GITHUB_ENV"
+          echo "固件版本：v$V"
+
+      - name: 装依赖
+        run: |
+          sudo apt-get update -qq
+          # zstd 解包 IB；qemu-utils 提供 qemu-img（x86 目标要出 qcow2/vhdx/vmdk，缺了直接失败）；
+          # genisoimage 提供 mkisofs（x86 目标还要出 ISO，缺了报 mkisofs: command not found）
+          sudo apt-get install -y -qq zstd qemu-utils genisoimage
+
+      - name: 缓存 ImageBuilder
+        uses: actions/cache@v4
+        with:
+          path: ~/ib-cache
+          key: ib-${{ env.DISTRO }}-${{ env.VER }}-${{ env.TGT }}-Linux-x86_64
+
+      - name: 下载并解包 ImageBuilder
+        env:
+          DL_TOKEN: ${{ secrets.THIRD_PARTY_TOKEN || github.token }}
+          # 本仓镜像里这一份的 sha256（换版本时要一起换）
+          IB_SHA256: '1985596f3ef5844adab9ea13f0adfea6755ebf9ae42e1e4bb30c426c62291151'
+        run: |
+          set -euo pipefail
+          source scripts/dl-asset.sh
+          SUFFIX=$(printf '%s' "$TGT" | tr '/' '-')
+          FILE="${DISTRO}-imagebuilder-${VER}-${SUFFIX}.Linux-x86_64.tar.zst"
+          BASE="https://downloads.${DISTRO}.org/releases/${VER}/targets/${TGT}"
+          MIRROR="https://github.com/18110512616/24.10.7/releases/download/deps-imagebuilder-${VER}/${FILE}"
+          mkdir -p ~/ib-cache
+          if [ ! -f "$HOME/ib-cache/$FILE" ]; then
+            # 优先从本仓镜像取，失败或校验不符再回退官方源
+            if dl_asset "$MIRROR" "$HOME/ib-cache/$FILE" 2>/dev/null; then
+              echo "已从本仓镜像取到 $FILE"
+            else
+              echo "本仓镜像不可用，回退官方源 $BASE/$FILE"
+              curl -fL --retry 3 -o "$HOME/ib-cache/$FILE" "$BASE/$FILE"
+            fi
+          else
+            echo "命中缓存 $FILE"
+          fi
+          ACTUAL=$(sha256sum "$HOME/ib-cache/$FILE" | awk '{print $1}')
+          if [ "$ACTUAL" = "$IB_SHA256" ]; then
+            echo "✅ sha256 与本仓镜像记录一致"
+          else
+            echo "镜像里的文件与记录不符，回退官方 sha256sums 核验"
+            curl -fsSL --retry 3 -o /tmp/sha256sums "$BASE/sha256sums"
+            EXPECT=$(awk -v f="$FILE" '$2==f || $2=="*"f {print $1; exit}' /tmp/sha256sums)
+            [ -n "$EXPECT" ] || { echo "❌ sha256sums 里找不到 $FILE"; exit 1; }
+            [ "$EXPECT" = "$ACTUAL" ] || { echo "❌ sha256 校验失败"; exit 1; }
+            echo "✅ 官方 sha256sums 校验通过"
+          fi
+
+      - name: 解包
+        run: |
+          set -euo pipefail
+          SUFFIX=$(printf '%s' "$TGT" | tr '/' '-')
+          FILE="${DISTRO}-imagebuilder-${VER}-${SUFFIX}.Linux-x86_64.tar.zst"
+          rm -rf "$HOME/ib"
+          mkdir -p "$HOME/ib"
+          tar --zstd -xf "$HOME/ib-cache/$FILE" -C "$HOME/ib"
+          ls "$HOME/ib"
+
+      - name: 解包本地 feed（离线构建）
+        env:
+          DL_TOKEN: ${{ secrets.THIRD_PARTY_TOKEN || github.token }}
+        run: |
+          set -euo pipefail
+          source scripts/dl-asset.sh
+          # 注意 target 里的 / 在这里要换成下划线（x86/64 → x86_64），
+          # release 与资产都按这个拼；ImageBuilder 那边的文件名才是连字符 x86-64，别混
+          FEED_TGT=$(printf '%s' "$TGT" | tr '/' '_')
+          FEED_FILE="feed-${FEED_TGT}-${VER}.tar"
+          FEED_URL="https://github.com/18110512616/24.10.7/releases/download/deps-feed-${FEED_TGT}-${VER}/${FEED_FILE}"
+          rm -rf "$HOME/feed" && mkdir -p "$HOME/feed"
+          echo "取本地 feed 镜像 $FEED_FILE <- $FEED_URL"
+          dl_asset "$FEED_URL" "/tmp/$FEED_FILE"
+          tar -xf "/tmp/$FEED_FILE" -C "$HOME/feed"
+          # core（target 专用包）与 kmods 是镜像全量；其余 feed 只放实际装过的闭包，索引仍完整
+          for d in core kmods base luci packages routing telephony; do
+            if [ -f "$HOME/feed/$d/Packages" ]; then
+              printf '  %-10s %8s  %s 个 ipk\n' "$d" "$(du -sh "$HOME/feed/$d" | cut -f1)" "$(ls "$HOME/feed/$d"/*.ipk 2>/dev/null | wc -l)"
+            else
+              echo "❌ feed 缺目录 $d"; exit 1
+            fi
+          done
+
+      - name: 补齐 feed 缺失的 ipk（按依赖闭包从上游补）
+        run: |
+          set -euo pipefail
+          # feed 快照里的 ipk 只覆盖「历史上真装过」的闭包，索引却是全量的。
+          # 新加入 packages.txt 的包（例：2026-12-17 加的 sqlite3-cli）索引里有、文件没有，
+          # ImageBuilder 阶段就会 copy_file: No such file or directory 直接失败。
+          # 这里按 packages.txt 展开依赖闭包，只对「索引里有、本地缺文件」的包从上游补下，
+          # 其余仍走本地 file: 源，离线速度与可重复性不变。
+          python3 - "$HOME/feed" packages.txt "$VER" "$TGT" <<'PYTOPUP'
+          import os, sys, re, urllib.request
+
+          feed, pkgfile, ver, tgt = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4]
+          ARCH = tgt.replace('/', '_')
+          SEP = chr(10) * 2
+
+          def parse(path, dname):
+              index = {}
+              for b in open(path, encoding='utf-8', errors='ignore').read().split(SEP):
+                  if 'Package:' not in b:
+                      continue
+                  d = {}
+                  for line in b.split(chr(10)):
+                      k, sep, v = line.partition(':')
+                      if sep:
+                          d[k.strip()] = v.strip()
+                  name = d.get('Package')
+                  if not name:
+                      continue
+                  fn = os.path.basename(d.get('Filename', '') or '')
+                  raw = d.get('Depends', '') or ''
+                  deps = [x.split('=')[0].split(':')[0].strip()
+                          for x in re.split(r'\s*,\s*', raw) if x.strip()]
+                  index.setdefault(name, (dname, fn, deps))
+                  for pv in re.split(r'\s*,\s*', d.get('Provides', '') or ''):
+                      pv = pv.split('=')[0].strip()
+                      if pv:
+                          index.setdefault(pv, (dname, fn, deps))
+              return index
+
+          idx = {}
+          for d in sorted(os.listdir(feed)):
+              pf = os.path.join(feed, d, 'Packages')
+              if os.path.isfile(pf):
+                  idx.update(parse(pf, d))
+
+          want = [l.split('#')[0].strip() for l in open(pkgfile, encoding='utf-8')]
+          want = [w for w in want if w]
+          want_set = set(w.split('=')[0].strip() for w in want)
+
+          def dl(feeddir, fn, out):
+              # 上游目录布局（2026-12-17 实测）：
+              #   targets/<tgt>/packages/Packages        —— target 相关包，全平铺
+              #   packages/<ARCH>/packages/Packages      —— 架构通用包（sqlite3-cli 在这里）
+              # 目标包优先取 target 目录，其次架构目录
+              for u in (
+                  f"https://downloads.immortalwrt.org/releases/{ver}/targets/{tgt}/packages/{fn}",
+                  f"https://downloads.immortalwrt.org/releases/{ver}/packages/{ARCH}/packages/{fn}",
+                  f"https://downloads.immortalwrt.org/releases/packages-{ver}/{ARCH}/packages/{fn}",
+              ):
+                  try:
+                      req = urllib.request.Request(u, headers={'User-Agent': 'curl/8'})
+                      with urllib.request.urlopen(req, timeout=90) as r, open(out, 'wb') as f:
+                          f.write(r.read())
+                      print("  + " + fn + "  <- " + u.rsplit('/', 2)[-2] + "/")
+                      return True
+                  except Exception:
+                      continue
+              return False
+
+          seen, queue, got, bad = set(), list(want), [], []
+          while queue:
+              n = queue.pop(0)
+              if n in seen:
+                  continue
+              seen.add(n)
+              ent = idx.get(n)
+              if not ent:
+                  continue
+              pdir, fn, deps = ent
+              queue.extend(deps)
+              if not fn:
+                  continue
+              target = os.path.join(feed, os.path.basename(pdir), fn)
+              if os.path.exists(target):
+                  continue
+              if dl(os.path.basename(pdir), fn, target):
+                  got.append(fn)
+              elif n in want_set:
+                  bad.append(n + " (" + fn + ")")
+
+          print("依赖闭包 " + str(len(seen)) + " 个包名，补齐 " + str(len(got)) + " 个 ipk")
+          if bad:
+              print("❌ 直接请求的包在本地 feed 与上游都取不到: " + ", ".join(bad))
+              raise SystemExit(1)
+          PYTOPUP
+
+      - name: 准备第三方覆盖层
+        env:
+          DL_TOKEN: ${{ secrets.THIRD_PARTY_TOKEN || github.token }}
+        run: |
+          set -euo pipefail
+          OV="$GITHUB_WORKSPACE/overlay"
+          rm -rf "$OV" /tmp/tp && mkdir -p "$OV" /tmp/tp
+
+          # 下载单个第三方资产：沿用 scripts/dl-asset.sh 的实现
+          # （私有库 web 路径恒 404，必须走 API assets + application/octet-stream）
+          source scripts/dl-asset.sh
+
+          while read -r name url kind; do
+            [ -n "${url:-}" ] || continue
+            f="/tmp/tp/$(basename "$url")"
+            echo "下载 $name <- $url"
+            dl_asset "$url" "$f"
+            case "${kind:-ipk-files}" in
+              lucky-core)
+                # XiaoJV 版只发裸二进制（tar.gz）；init 脚本取自仓库内 pkg/lucky/data
+                tar xzf "$f" -C /tmp/tp lucky
+                mkdir -p "$OV/usr/bin" "$OV/etc/rc.d"
+                install -m 755 /tmp/tp/lucky "$OV/usr/bin/lucky"
+                cp -a pkg/lucky/data/. "$OV/"
+                ln -sf ../init.d/lucky "$OV/etc/rc.d/S96lucky"
+                echo "✅ lucky 二进制已铺入覆盖层"
+                ;;
+              ipk-files)
+                python3 scripts/ipk-to-overlay.py --ipk "$f" --overlay "$OV"
+                ;;
+            esac
+          done < <(sed -e 's/#.*//' thirdparty.txt | awk 'NF>=2')
+          echo "---- 覆盖层内容 ----"
+          find "$OV" -maxdepth 2 -mindepth 1 | sort
+
+      - name: 列出可用 PROFILE
+        run: |
+          set -euo pipefail
+          IB=$(find "$HOME/ib" -maxdepth 1 -type d -name '*imagebuilder*' | head -1)
+          cd "$IB"
+          make info | sed -n '1,40p'
+
+      - name: 构建镜像
+        run: |
+          set -euo pipefail
+          IB=$(find "$HOME/ib" -maxdepth 1 -type d -name '*imagebuilder*' | head -1)
+          PKGS=$(sed -e 's/#.*//' -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' packages.txt | grep -v '^$' | paste -sd ' ' -)
+          echo "包清单: ${PKGS}"
+          # ImageBuilder 自带的 opkg 在一次 install 里装完所有包时会随着数量累积 segfault
+          # （六轮崩点都在包列表后段、具体包随清单变，说明是单进程累积问题）。
+          # 两处加固：① 分批 install，每批 8 个，各用独立 opkg 进程；② 去掉 --verify-program，
+          # 本地仓库已关签名校验，这个 usign 校验钩子不再需要。
+          python3 - "$IB/Makefile" <<'PYPATCH'
+          import sys
+          path = sys.argv[1]
+          src = open(path).read()
+          old = "\t$(OPKG) install $(BUILD_PACKAGES)\n"
+          if old not in src:
+              raise SystemExit("❌ Makefile 里的 package_install 结构变了，没法改成分批")
+          new = (
+              '\t@batch=""; n=0; for p in $(BUILD_PACKAGES); do batch="$$batch $$p"; n=$$((n+1)); '
+              'if [ $$n -ge 8 ]; then echo "  opkg install:$$batch"; '
+              '$(OPKG) install $$batch || exit 1; batch=""; n=0; fi; done; '
+              'if [ -n "$$batch" ]; then echo "  opkg install:$$batch"; '
+              '$(OPKG) install $$batch || exit 1; fi\n'
+          )
+          src = src.replace(old, new, 1)
+          # 续行形式的 --verify-program 单独一行，直接删掉
+          lines = [l for l in src.splitlines(True) if "--verify-program" not in l]
+          open(path, "w").write("".join(lines))
+          print("已改成分批安装（每批 8 个）+ 去掉 --verify-program")
+          PYPATCH
+          cd "$IB"
+          # opkg 源全部改指上一步解包出来的本地 feed 镜像，构建过程不访问 downloads.immortalwrt.org
+          # 两个坑（本地实测踩过）：
+          # ① 路径要写 file:<绝对路径>（单个斜杠）。写成 file:///abs 会被 opkg 解析成 ///abs，
+          #    opkg update 拷贝索引时报 "copy_file: ///abs/... No such file or directory"，
+          #    随后依赖解析全崩（cannot find dependency cgi-io for luci-base 之类）；
+          # ② 每个 feed 目录必须同时有 Packages 与 Packages.gz——opkg 更新 file: 源时只认 .gz。
+          printf '%s\n' \
+            "src/gz immortalwrt_core file:$HOME/feed/core" \
+            "src/gz immortalwrt_base file:$HOME/feed/base" \
+            "src/gz immortalwrt_kmods file:$HOME/feed/kmods" \
+            "src/gz immortalwrt_luci file:$HOME/feed/luci" \
+            "src/gz immortalwrt_packages file:$HOME/feed/packages" \
+            "src/gz immortalwrt_routing file:$HOME/feed/routing" \
+            "src/gz immortalwrt_telephony file:$HOME/feed/telephony" \
+            > repositories.conf
+          cat repositories.conf
+          # 覆盖层 = 第三方解包出来的文件 + 仓库自带的 files/（后者优先，能覆盖默认配置）
+          WR="$GITHUB_WORKSPACE/wr-files"
+          rm -rf "$WR" && mkdir -p "$WR"
+          [ -d "$GITHUB_WORKSPACE/overlay" ] && cp -a "$GITHUB_WORKSPACE/overlay/." "$WR/"
+          cp -a "$GITHUB_WORKSPACE/files/." "$WR/"
+          # 固件升级配置里有令牌，收紧权限
+          [ -f "$WR/etc/fwupgrade.conf" ] && chmod 600 "$WR/etc/fwupgrade.conf"
+          # 写入构建标识，供 fwupgrade 判断"有没有新固件"
+          mkdir -p "$WR/etc"
+          # FW_VER 是本仓自己的固件版本（每次改动 +1 小版本），与上游 VER（24.10.7）区分开
+          printf 'BUILD_ID=run-%s\nFW_VER=%s\nGIT_SHA=%s\nBUILD_TIME=%s\nDISTRO=%s\nVER=%s\nTGT=%s\n' \
+            "$GITHUB_RUN_NUMBER" "${FW_VERSION:-0.0.0}" "$GITHUB_SHA" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+            "$DISTRO" "$VER" "$TGT" > "$WR/etc/fwver"
+          echo "构建标识："; cat "$WR/etc/fwver"
+          echo "覆盖层文件数: $(find "$WR" -type f | wc -l)"
+          # opkg 在 rootfs 里装上百个包时会随机 Segfault，怀疑是深递归耗尽默认 8MB 栈；
+          # 把栈放开到无限制，子进程继承该限制。
+          ulimit -s unlimited || true
+          make image \
+            PROFILE="$PROFILE" \
+            PACKAGES="$PKGS" \
+            FILES="$GITHUB_WORKSPACE/wr-files" \
+            BIN_DIR="$GITHUB_WORKSPACE/out" \
+            ${ROOTFS:+ROOTFS_PARTSIZE=$ROOTFS} \
+            ${EXTRA:+EXTRA_IMAGE_NAME=$EXTRA}
+
+      - name: 整理产物（只留整盘 img.gz）
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          # 与 fanchmwrt 的链路对齐：产物只出两种——整盘固件 img.gz + 可启动安装器 ISO。
+          # ImageBuilder 的 x86/64 generic 一次会吐 6 个 img.gz（squashfs/ext4 × combined/rootfs × efi/非efi）
+          # 和 2 个 ISO（IB 自带的 ISO 不能直刷，只作光盘引导），这里只取非 efi 的整盘镜像：
+          # 目标盘（含主路由）是 MBR + grub 引导，efi 变体是 GPT 布局，SeaBIOS 下起不来。
+          F=$(find out -type f -name '*squashfs-combined.img.gz' | head -1)
+          if [ -z "$F" ]; then
+            echo "❌ 没找到 squashfs-combined.img.gz，out 目录内容："
+            find out -type f | head -50
+            exit 1
+          fi
+          echo "采用整盘镜像: $F"
+          cp -v "$F" dist/
+          # 稳定资产名（不带运行号/版本前缀），供 fwupgrade 直接引用
+          STABLE="firmware-$(printf '%s' "$TGT" | tr '/' '-')${EXTRA:+$EXTRA}.img.gz"
+          cp -v "$F" "dist/$STABLE"
+          # 元数据：构建标识 + 大小 + sha256，fwupgrade 靠它判断是否有新版
+          SHA=$(sha256sum "$F" | cut -d' ' -f1)
+          SIZE=$(stat -c%s "$F")
+          printf '{\n  "build_id": "run-%s",\n  "fw_version": "%s",\n  "git_sha": "%s",\n  "build_time": "%s",\n  "distro": "%s",\n  "version": "%s",\n  "target": "%s",\n  "image": "%s",\n  "size": %s,\n  "sha256": "%s"\n}\n' \
+            "$GITHUB_RUN_NUMBER" "${FW_VERSION:-0.0.0}" "$GITHUB_SHA" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+            "$DISTRO" "$VER" "$TGT" "$STABLE" "$SIZE" "$SHA" > dist/firmware.json
+          cat dist/firmware.json
+          ls -lh dist
+          rm -rf out
+          [ -n "$(ls -A dist)" ] || { echo "❌ dist 里什么都没捞到"; exit 1; }
+          # 供下一步封装 ISO 用的文件名
+          echo "IMG_NAME=$(basename "$F")" >> "$GITHUB_ENV"
+
+      - name: 封装可启动安装器 ISO
+        uses: 18110512616/iso-installer-action@v1
+        with:
+          firmware_img: ${{ github.workspace }}/dist/${{ env.IMG_NAME }}
+          iso_name: custom-installer-x86_64.iso
+          menu_title: "ImmortalWrt Installer"
+          # action 内部默认会再传一份 artifact，同样会撞配额，这里关掉
+          upload_artifact: false
+
+      - name: 发布到固定 Release（img.gz + ISO 两个资产）
+        env:
+          GH_TOKEN: ${{ secrets.THIRD_PARTY_TOKEN || github.token }}
+        run: |
+          set -euo pipefail
+          TAG="firmware-${VER}-$(printf '%s' "$TGT" | tr '/' '-')${EXTRA:+-$EXTRA}"
+          echo "发布 tag: $TAG"
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" \
+              --title "$TAG" \
+              --notes "固件版本 v${FW_VERSION:-0.0.0}｜${DISTRO} ${VER} ${TGT} / img.gz + installer ISO，workflow run #${GITHUB_RUN_NUMBER}（${GITHUB_SHA}）"
+          else
+            echo "Release 已存在，覆盖上传同名资产"
+          fi
+          # 先清掉历史遗留的其他资产（旧的多格式 img.gz / IB 原名镜像 / manifest / sha256sums）
+          # 白名单只留三个正式资产，其余一律删；注意别再放 *squashfs-combined.img.gz 进来，
+          # 否则 ImageBuilder 原名的重复镜像会一直留在 Release 里（本期就是这么残留的）。
+          gh release view "$TAG" --json assets --jq '.assets[].name' | while read -r a; do
+            case "$a" in
+              firmware-*.img.gz|firmware.json|custom-installer-x86_64.iso) ;;
+              *) echo "删除旧资产: $a"; gh release delete-asset "$TAG" "$a" -y ;;
+            esac
+          done
+          gh release upload "$TAG" dist/*.img.gz custom-installer-x86_64.iso dist/firmware.json --clobber
+          echo "---- Release 资产 ----"
+          gh release view "$TAG" --json assets --jq '.assets[] | "\(.name)  \(.size)"'
+
+      - name: 发 Release（仅 tag 触发）
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          GH_TOKEN: ${{ secrets.THIRD_PARTY_TOKEN || github.token }}
+        run: |
+          set -euo pipefail
+          gh release create "${GITHUB_REF_NAME}" dist/*.img.gz custom-installer-x86_64.iso \
+            --title "${GITHUB_REF_NAME} ${DISTRO} ${VER}" \
+            --generate-notes

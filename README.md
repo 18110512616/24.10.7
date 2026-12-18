@@ -27,9 +27,6 @@
 
 ## 在 CI 上出包
 
-> 2026-12-18：仓库里的 Actions 工作流 `imagebuilder.yml` 已删除，本仓不再在 GitHub 上自动出包，
-> 下面的 CI 说明仅作历史参考；出包请走「在本地出包」或其它流水线。
-
 
 Actions → **ImageBuilder 出包** → Run workflow，四个参数：
 
