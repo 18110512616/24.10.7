@@ -1,0 +1,11 @@
+Package: mdns
+Version: 0.1.19
+Depends: libc
+Architecture: x86_64
+Section: net
+Priority: optional
+Maintainer: 18110512616
+SourceName: mdns
+License: MIT
+Installed-Size: 15000
+Description: Mdns 0.1.19 (Go 单文件：DDNS / 域名反代 / ACME 证书，自带 :8888 Web 面板)

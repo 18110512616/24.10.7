@@ -133,9 +133,8 @@ config rule 'wg_in'
 	option target 'ACCEPT'
 	option family 'any'
 
-config include 'LUCKY_go'
-	option type 'script'
-	option path '/var/etc/LUCKY.include'
-	option enabled '1'
-	option fw4_compatible '1'
+# 原 Lucky 的 include（/var/etc/LUCKY.include）已移除：那是 Lucky 运行时自己写的脚本，
+# 换成 Mdns 后该文件不再存在，留着 fw4 每次 reload 都会报 include 加载失败。
+# Mdns 的反向代理监听端口由它自己写入 uci firewall（mdnsauto_* 段）并 fw4 reload，
+# 不需要在这里静态放行；管理面板 :8888 只在内网（lan zone input ACCEPT）访问。
 

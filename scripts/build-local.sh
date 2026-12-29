@@ -49,6 +49,9 @@ IB=$(find "$WORK" -maxdepth 1 -type d -name '*imagebuilder*' | head -1)
 
 echo "== 并入第三方包"
 mkdir -p "$IB/packages" /tmp/tp
+# 裸二进制类第三方包（mdns-core）跟 CI 一样走覆盖层直铺，不打 ipk
+OV="$WORK/overlay"
+rm -rf "$OV" && mkdir -p "$OV"
 while read -r name url kind; do
   [ -n "${url:-}" ] || continue
   f="/tmp/tp/$(basename "$url")"
@@ -59,13 +62,15 @@ while read -r name url kind; do
     curl -fL --retry 3 -o "$f" "$url"
   fi
   case "${kind:-ipk}" in
-    lucky-core)
-      rm -rf /tmp/luckypkg && cp -r "$ROOT/pkg/lucky" /tmp/luckypkg
-      mkdir -p /tmp/luckypkg/data/usr/bin
-      tar xzf "$f" -C /tmp/tp lucky
-      cp /tmp/tp/lucky /tmp/luckypkg/data/usr/bin/lucky
-      chmod 755 /tmp/luckypkg/data/usr/bin/lucky
-      python3 "$ROOT/scripts/ipk-normalize.py" --pack /tmp/luckypkg --out "$IB/packages/lucky_3.8.1_x86_64.ipk"
+    mdns-core)
+      # mdns 只发裸 ELF；init 与 LuCI 入口页取自 pkg/mdns/data。
+      # /etc/config/mdns 与首启脚本 30-mdns.sh 在 files/ 里，由下面的 FILES 覆盖层铺（与 CI 一致）。
+      mkdir -p "$OV/usr/bin" "$OV/etc/rc.d"
+      install -m 755 "$f" "$OV/usr/bin/mdns"
+      cp -a "$ROOT/pkg/mdns/data/." "$OV/"
+      chmod 755 "$OV/etc/init.d/mdns"
+      ln -sf ../init.d/mdns "$OV/etc/rc.d/S95mdns"
+      echo "   mdns 二进制已铺入本地覆盖层"
       ;;
     *)
       cp "$f" "$IB/packages/$(basename "$f")"
@@ -87,11 +92,17 @@ fi
 PKGS=$(sed -e 's/#.*//' -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' "$ROOT/packages.txt" | grep -v '^$' | paste -sd ' ' -)
 echo "== 包清单: $PKGS"
 
+# 覆盖层 = 第三方裸文件（overlay）+ 仓库 files/（后者优先，能覆盖默认配置）
+WR="$WORK/wr-files"
+rm -rf "$WR" && mkdir -p "$WR"
+[ -d "$OV" ] && cp -a "$OV/." "$WR/"
+cp -a "$ROOT/files/." "$WR/"
+
 cd "$IB"
 make image \
   PROFILE="$PROFILE" \
   PACKAGES="$PKGS" \
-  FILES="$ROOT/files" \
+  FILES="$WR" \
   BIN_DIR="$ROOT/dist" \
   ${ROOTFS:+ROOTFS_PARTSIZE=$ROOTFS} \
   ${EXTRA:+EXTRA_IMAGE_NAME=$EXTRA}

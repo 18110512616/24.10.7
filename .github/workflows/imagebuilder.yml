@@ -20,7 +20,7 @@ on:
         description: 'PROFILE（x86/64 用 generic；其他目标先看日志里的 make info）'
         default: 'generic'
       rootfs_partsize:
-        description: 'rootfs 分区大小（MB），官方默认只有 300，装了 daed/lucky 建议 1024'
+        description: 'rootfs 分区大小（MB），官方默认只有 300，装了 daed/mdns 建议 1024'
         default: '1024'
       extra_name:
         description: '镜像文件名后缀，如 -n100'
@@ -258,14 +258,16 @@ jobs:
             echo "下载 $name <- $url"
             dl_asset "$url" "$f"
             case "${kind:-ipk-files}" in
-              lucky-core)
-                # XiaoJV 版只发裸二进制（tar.gz）；init 脚本取自仓库内 pkg/lucky/data
-                tar xzf "$f" -C /tmp/tp lucky
+              mdns-core)
+                # mdns 只发裸 ELF（Release 资产名 mdns-linux-amd64），install 时改名为 /usr/bin/mdns；
+                # init 与 LuCI 面板（menu.d / acl.d / overview.js）取自仓库内 pkg/mdns/data。
+                # 走 overlay 直铺没有 opkg postinst，开机链接与首启拉起交给 files/etc/uci-defaults/30-mdns.sh。
                 mkdir -p "$OV/usr/bin" "$OV/etc/rc.d"
-                install -m 755 /tmp/tp/lucky "$OV/usr/bin/lucky"
-                cp -a pkg/lucky/data/. "$OV/"
-                ln -sf ../init.d/lucky "$OV/etc/rc.d/S96lucky"
-                echo "✅ lucky 二进制已铺入覆盖层"
+                install -m 755 "$f" "$OV/usr/bin/mdns"
+                cp -a pkg/mdns/data/. "$OV/"
+                chmod 755 "$OV/etc/init.d/mdns"
+                ln -sf ../init.d/mdns "$OV/etc/rc.d/S95mdns"
+                echo "✅ mdns 二进制已铺入覆盖层"
                 ;;
               ipk-files)
                 python3 scripts/ipk-to-overlay.py --ipk "$f" --overlay "$OV"

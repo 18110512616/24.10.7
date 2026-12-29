@@ -6,7 +6,7 @@
 #
 # 为什么要这个脚本：LuCI 的「生成配置 / 二维码」按钮取的是 WAN 口当前公网 IP，
 # PPPoE 一重拨就过期，手机端又没法直接导入失效的旧 IP 配置。这里 Endpoint 从
-# /etc/config/wgclient 的域名取（该域名由 lucky 的 DDNS 同时维护 A / AAAA），
+# /etc/config/wgclient 的域名取（该域名由 mdns 的 DDNS 同时维护 A / AAAA），
 # 出口 IP 变了不用重发配置。
 #
 # 参数来源：

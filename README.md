@@ -10,7 +10,7 @@
 | LuCI | 中文语言包（base / firewall / package-manager）+ firewall，HTTP 面板（未装 SSL 变体） |
 | 主题 | **MaoFan（猫点饭）** 三件套：主题本体 + `luci-app-maofan` 仪表盘首页 + `maofan-data` 采集后端。直接跟随自建主题仓的「最新正式版」（`releases/latest/download/<包>_all.ipk`） |
 | 代理 | **daed-router 0.6.97**（自用 fork 转存），预置分流库、geodata、内核模块加载与首启自检 |
-| 反代 / DDNS | **Lucky 3.8.1（XiaoJV 版，版本锁定）**，配置目录整份随镜像铺入，刷完即在 |
+| 反代 / 证书 / DDNS | **Mdns 0.1.19（自研）**：域名反向代理（默认 `:9999`）、ACME 证书自动申请续签、DDNS。二进制与 LuCI 入口页随镜像铺入，管理面板是二进制自带的 Web UI（`:8888`） |
 | DNS | `dnsmasq-full`，单上游明文、`noresolv`；上游 53 由 nft 劫回本机；境外解析交给 daed 的 DoT 配置 |
 | VPN | WireGuard 回家隧道（多网口启用，单网口停用），客户端配置走域名入口 |
 | 运维 | `curl`、`tcpdump`、`openssh-sftp-server`、`sqlite3-cli`（手工排查 daed 库用） |
@@ -25,7 +25,7 @@
 | `VERSION` | 本仓固件版本号，每次改动 +1 小版本 |
 | `packages.txt` | 走 opkg 安装的包清单，一行一个，`-xxx` 表示剔除默认包 |
 | `thirdparty.txt` | 不在官方源里的包：包名 + 直链 + 处理方式，构建时解文件铺进覆盖层 |
-| `pkg/<包名>/` | 只发裸二进制的项目（当前只有 Lucky）在这里写 `control` 与 `data/`，构建时现场打成 ipk |
+| `pkg/<包名>/` | 只发裸二进制的项目（当前是 Mdns）在这里写 `control` 与 `data/`（init 脚本 + LuCI 入口页），构建时随 `mdns-core` 一起铺进覆盖层 |
 | `files/` | 文件覆盖层，原样铺进镜像根目录：首启脚本、静态配置、面板视图 |
 | `.github/workflows/imagebuilder.yml` | CI：拉镜像与本地 feed → 校验 → 拼包 → 封 ISO → 发固定 Release |
 | `scripts/dl-asset.sh` | 资产下载函数，公开库直连、需要鉴权时回落 API |
@@ -54,7 +54,7 @@ Actions → **ImageBuilder 出包** → Run workflow：
 | `version` | `24.10.7` | 上游底座版本 |
 | `target` | `x86/64` | |
 | `profile` | `generic` | 换目标先看「列出可用 PROFILE」那步的输出 |
-| `rootfs_partsize` | `1024` | 装 daed/lucky 后 300 不够 |
+| `rootfs_partsize` | `1024` | 装 daed/mdns 后 300 不够 |
 | `extra_name` | 空 | 给镜像文件名加后缀，如 `-n100` |
 
 产物与发布：
@@ -78,7 +78,7 @@ DISTRO=openwrt TGT=x86/64 PROFILE=generic ROOTFS=1024 ./scripts/build-local.sh
 
 `thirdparty.txt` 里的直链**全部指向本仓 Release**，构建不依赖外部站点：
 
-- `deps-lucky-xiaojv-3.8.1`：Lucky 3.8.1 二进制 + `luci-app-lucky` 3.0.0-31 + 中文包
+- Mdns 二进制：v1.0.8 起改用自研 mdns，直接取 mdns 仓 `releases/download/v0.1.19/mdns-linux-amd64`（裸 ELF，sha256 `899b111a…` 与 mdns 仓 `SHA256SUMS.txt` 一致），不再转存到本仓
 - `deps-daed-router-0.6.97`：daed-router 与面板
 - `deps-immortalwrt-24.10.7`：剩余中文语言包等
 - 主题三件套：指向自建主题仓 `releases/latest/download`，主题发新版后下次构建自动跟上
@@ -99,10 +99,10 @@ ImageBuilder 本体与 feed 也在本仓（`deps-imagebuilder-24.10.7`、`deps-f
 
 | 脚本 | 作用 |
 |---|---|
-| `02-rootfs-owner.sh` | 把 `/` 与 `/overlay/upper` 属主纠正为 `0:0`。构建机 uid 顺延进 upperdir 会让根目录变成非 root 属主，凡是「启动前校验路径链属主」的组件会直接失败（典型是 Lucky 报 `Unsafe core parent directory: /`，版本号读不出、管理后台按钮常灰） |
+| `02-rootfs-owner.sh` | 把 `/` 与 `/overlay/upper` 属主纠正为 `0:0`。构建机 uid 顺延进 upperdir 会让根目录变成非 root 属主，凡是「启动前校验路径链属主」的组件会直接失败（典型症状是组件报 `Unsafe core parent directory: /`，版本号读不出、面板按钮常灰） |
 | `05-netports.sh` | 按物理网口数决定 LAN/WAN 角色，详见下节 |
 | `10-dns-hijack.sh` | 启用 `dns-hijack` 服务，用 nft 把客户端发往外部 53 的查询劫回本机 dnsmasq |
-| `30-lucky.sh` | 启用 Lucky 并做一次配置自检 |
+| `30-mdns.sh` | 补 `S95mdns` 开机链接、启用 Mdns，15 秒后自检进程是否在跑，结果写进 `/etc/config/uci-defaults-log.txt` |
 | `35-maofan-theme.sh` | 把默认主题切到 MaoFan（主题包自身的 uci-defaults 只注册不激活；静态目录不存在时不动手，避免白屏） |
 | `40-daed.sh` | 补库文件权限（600）、`modprobe` eBPF 依赖模块、启用 daed，并在启动后校验 eBPF 程序是否真的加载 |
 | `45-p2pblock.sh` | 启用 P2P 上行封堵并立即建表 |
@@ -116,7 +116,7 @@ ImageBuilder 本体与 feed 也在本仓（`deps-imagebuilder-24.10.7`、`deps-f
 
 ## 预置的开箱状态
 
-配置类文件（`network`、`dhcp`、`firewall`、`system`、`daed`、`lucky`、`wgclient`）都是按现网快照固化的，网口角色由 `05-netports.sh` 按实际网口数决定，其余静态生效。
+配置类文件（`network`、`dhcp`、`firewall`、`system`、`daed`、`mdns`、`wgclient`）都是按现网快照固化的，网口角色由 `05-netports.sh` 按实际网口数决定，其余静态生效。
 
 | 项 | 行为 |
 |---|---|
@@ -129,11 +129,11 @@ ImageBuilder 本体与 feed 也在本仓（`deps-imagebuilder-24.10.7`、`deps-f
 | daed 分流 | gfw 预设 + Telegram 九段 IP 直连代理，`fallback: direct`。分流巡检定时代码已下线，节点自身直连依靠 fallback；一旦把 fallback 改成 `proxy`，必须显式补节点 IP 到 direct，否则代理会拨自己形成回环 |
 | daed 地理数据 | `files/etc/daed/geodata/` 预置 geoip/geosite（约 28 MB）：不预置则首启要联网下载，内网未通时会卡在「没数据→起不来→没网」。权限必须递归收成 700/600，否则 daed 直接 `unsafe geodata receipt` 起不来；`/usr/share/v2ray` 那套没有 `gfw` 分类，替代不了 |
 | daed 内核模块 | `sch_ingress`、`sch_clsact`、`act_bpf`、`cls_bpf`、`veth` 默认不加载，缺了 dae 会静默失败（进程在跑、面板正常、流量不代理），`40-daed.sh` 首启 modprobe 并自检 |
-| 防火墙 | `fullcone=1`，`wg0` 并入 lan zone，放行 WAN 侧 51820，`include` 挂 Lucky 的 `/var/etc/LUCKY.include` |
+| 防火墙 | `fullcone=1`，`wg0` 并入 lan zone，放行 WAN 侧 51820。原 Lucky 的 `LUCKY_go` include 已删（那脚本由 Lucky 运行时生成，换 Mdns 后文件不存在会让 fw4 每次 reload 报错）；Mdns 的反代端口由它自己写 `mdnsauto_*` 规则并 `fw4 reload`，面板 `:8888` 只在内网访问 |
 | 软件流量卸载 | **默认开启软件卸载**（`flow_offloading=1`、`flow_offloading_hw=0`），FullCone NAT 与 FullCone NAT6 同时开启（`fullcone=1`、`fullcone6=1`）。开了卸载流量会绕过 conntrack 记账：客户端列表、`nlbwmon` 这类按连接统计的口径会明显偏低；主题仪表盘顶部的实时速率读的是物理网口字节计数，不受影响 |
 | P2P 上行封堵 | `p2pblock` 服务 + `p2pblock` 配置，用 raw 优先级在 conntrack 之前双向断掉指定端口的 P2P 上行。挂在 fw4 的 forward 链拦不住已建立会话，必须 raw。改 `enabled`/`host` 后 restart 该服务即可 |
-| Lucky | 3.8.1 读固定配置目录，整份配置（反代、DDNS、端口转发、SSL、STUN、日志等）随镜像铺入；运行时状态不入库，首启自建 |
-| Lucky 面板 | XiaoJV 面板的 js 依赖 `/usr/libexec/lucky-call`、`lucky-watchdog` 与 UCI 模板 `/etc/config/lucky`，这三样来自主程序包，已随 `pkg/lucky/data/` 铺入；缺了会报「加载错误 … 未找到资源」，状态与启停全灰 |
+| Mdns | 0.1.19 常驻（procd 托管，崩溃 5 秒内重启，1 小时 5 次上限）。UCI 只有 `enabled` / `port` / `conf` 三项，真正的配置由二进制写到 `/etc/mdns/mdns.json`（目录首启自建、权限 700）。默认 `GOGC=50` + `GOMEMLIMIT=48MiB` 控内存 |
+| Mdns 面板 | 二进制内嵌 Vue 前端，直接开 `http://<路由IP>:8888/`；LuCI 里「服务 → Mdns」是入口页（`menu.d` + `acl.d` + `overview.js`，随 `pkg/mdns/data` 铺入），不装 `luci-app-mdns` ipk 也能用 |
 | crontab | `files/etc/crontabs/root` 是空文件（crond 需要它存在），现有定时任务全部下线 |
 | 在线升级配置 | `/etc/fwupgrade.conf` 留在 `/etc/sysupgrade.conf` 保留清单里，刷机不丢 |
 
@@ -182,8 +182,26 @@ fwupgrade status           # 看进度与版本
 
 - **覆盖层里带敏感文件**：`files/` 下有系统账号数据库、拨号账号、WireGuard 密钥、第三方服务凭据等，仓库已转为公开，改动这些文件时注意不要在文档、提交信息里复述内容；需要外传时走私下渠道
 - **换底座版本**（如 24.10.8）要做三件事：重抓该版本 feed 打包上传、换 ImageBuilder 并改 workflow 里的 sha256、更新 `thirdparty.txt` 里各包版本
-- **rootfs 分区**：x86 默认 300 MB 装不下 daed/lucky，默认给到 1024
+- **rootfs 分区**：x86 默认 300 MB 装不下 daed/mdns，默认给到 1024
 - **内核模块类包**：只能用官方源同版本发布的，自编 kmod 装不上
 - **LuCI SSL 变体**：默认已含 `libustream-openssl`，要 HTTPS 用 `luci-ssl-openssl`；写 `luci-ssl` 会拉 mbedtls 版抢同一个 `libustream-ssl.so`，必然文件冲突
-- **换 Lucky 版本**：要同时改 `thirdparty.txt` 三条直链、`pkg/lucky/control` 的 `Version`，以及面板与语言包版本，别只改一处；当前锁定 XiaoJV 3.8.1
+- **换 Mdns 版本**：改 `thirdparty.txt` 那条直链的 tag/文件名 + `pkg/mdns/control` 的 `Version`（两处必须一致）；LuCI 入口页是固定文件，一般不用动。当前锁定 0.1.19
 - **加包**：官方源里的写 `packages.txt`；第三方的先登记 `thirdparty.txt`，再在 `packages.txt` 写包名。包名拿不准就先出一次包，从 `*.manifest` 里查实际名字
+
+## 更新记录
+
+### v1.0.8（2026-12-29）
+
+- **Lucky 整套换成自研 Mdns 0.1.19**：删掉 `thirdparty.txt` 里 Lucky 二进制 + 面板 + 中文包三条、`files/etc/config/lucky`、`files/etc/config/lucky.daji/`（整套 .lkcf）、`files/etc/uci-defaults/30-lucky.sh`、`pkg/lucky/`
+- 新增 `mdns-core` 处理方式（workflow + `thirdparty.txt`）：裸 ELF 直接 `install` 成 `/usr/bin/mdns`，init 与 LuCI 入口页取自 `pkg/mdns/data`，建 `S95mdns` 开机链接
+- 新增 `files/etc/config/mdns`（`enabled=1`、`port=8888`）与 `files/etc/uci-defaults/30-mdns.sh`（补齐开机链接 + 拉起 + 15 秒自检写日志）
+- `files/etc/config/firewall` 删掉 `LUCKY_go` include（Lucky 运行时才生成的 `/var/etc/LUCKY.include`，留着每次 reload 报错）
+- 注意：Lucky 的 `.lkcf` 是加密格式，旧的反代 / DDNS / 证书规则**无法迁移**，要在 Mdns 面板里重建
+
+### v1.0.7
+
+- 去掉 `/etc/maofan/model`，型号改由主题端写死
+
+### v1.0.6
+
+- 面板机型名固定为 Intel 4415U（`/etc/maofan/model`）

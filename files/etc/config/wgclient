@@ -1,6 +1,6 @@
 # WireGuard 客户端出口参数（域名入口，一份配置，所有客户端统一引用）
 #
-# Endpoint 固定写域名，不写公网 IP：PPPoE 重拨后出口 IPv4 会变，域名由 lucky 的
+# Endpoint 固定写域名，不写公网 IP：PPPoE 重拨后出口 IPv4 会变，域名由 mdns 的
 # DDNS 同时维护 A / AAAA 记录，出口变了也不用重新发客户端配置。
 # 生成客户端配置：wg-client-conf phone|laptop
 #
